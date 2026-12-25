@@ -6,6 +6,7 @@ import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Sel
 import { useApp } from "./AppContext";
 import { OrderForm } from "./OrderForm";
 import { PriceForm, ProcessForm, TrackingForm } from "./OrderBoxForms";
+import { RateForm } from "./RateForm";
 import { TrackingLinks } from "./TrackingLinks";
 import type { OrderRow } from "./OrdersClient";
 
@@ -87,6 +88,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [changingPrice, setChangingPrice] = useState(false);
+  const [changingRate, setChangingRate] = useState(false);
   const [idDraft, setIdDraft] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -148,6 +150,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const isNew = order.status === "NEW" && !order.archived;
   const canEdit = role !== "TEAM" && isNew;
   const canCancel = canEdit || (role === "ADMIN" && order.status === "PROCESSING");
+  const canChangeRate = role === "ADMIN" && order.status !== "CANCELLED" && order.paymentStatus !== "PAID";
   const canChangePrice =
     order.boxes.length > 0 &&
     (order.status === "PROCESSING" || order.status === "COMPLETED") &&
@@ -275,6 +278,17 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                   </div>
                 ))}
                 {role !== "TEAM" && <Info label={order.quantity > 1 ? `Rate for ${order.quantity} units` : "Rate"}>{fmtMoney(order.rate)}</Info>}
+                {canChangeRate && order.rate !== undefined && (changingRate ? (
+                  <RateForm
+                    rate={order.rate}
+                    quantity={order.quantity}
+                    busy={busy}
+                    onCancel={() => setChangingRate(false)}
+                    onSubmit={async (rate) => { if (await act("rate", { rate })) setChangingRate(false); }}
+                  />
+                ) : (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setChangingRate(true)}>Change rate</Button>
+                ))}
                 {order.purchasePrice !== undefined && <Info label={order.boxes.length > 1 ? "Total processing price" : "Processing price"}>{fmtMoney(order.purchasePrice)}</Info>}
                 {canChangePrice && !changingPrice && (
                   <Button type="button" variant="secondary" size="sm" onClick={() => setChangingPrice(true)}>Change processing price</Button>

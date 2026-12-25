@@ -3,7 +3,7 @@ import { ok, handle, parseJson } from "@/lib/api";
 import { httpError, requireUser } from "@/lib/session";
 import { trackingSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
-import { applyCreditToOrder, lockOrder, orderInclude, orderScope, serializeOrder, syncOrderSummary } from "@/lib/orders";
+import { applyCreditToOrder, lockClient, lockOrder, orderInclude, orderScope, serializeOrder, syncOrderSummary } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
   const body = trackingSchema.parse(await parseJson(req));
 
   const { order, completed } = await prisma.$transaction(async (tx) => {
+    // Client before order, the same sequence payments and rate changes use, so they cannot deadlock.
+    const target = await tx.order.findFirst({ where: { AND: [{ id: orderId }, orderScope(user)] }, select: { clientId: true } });
+    if (!target) throw httpError(409, "Order must be processing before adding tracking");
+    await lockClient(tx, target.clientId);
     await lockOrder(tx, orderId);
     const current = await tx.order.findFirst({
       where: { AND: [{ id: orderId, status: "PROCESSING", archived: false }, orderScope(user)] },
