@@ -18,6 +18,7 @@ export const orderInclude = {
   assignedTo: { select: { id: true, name: true } },
   processedBy: { select: { id: true, name: true } },
   completedBy: { select: { id: true, name: true } },
+  boxes: { orderBy: { position: "asc" } },
 } satisfies Prisma.OrderInclude;
 
 export type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
@@ -36,6 +37,7 @@ export function serializeOrder(o: OrderRow, role: CurrentUser["role"]) {
     customerDetails: o.customerDetails,
     productUrl: o.productUrl,
     variantName: o.variantName,
+    quantity: o.quantity,
     hasCard: o.cardInfoEnc !== null, // The ciphertext itself is never serialized.
     accountName: o.accountName,
     processedAt: o.processedAt?.toISOString() ?? null,
@@ -44,10 +46,13 @@ export function serializeOrder(o: OrderRow, role: CurrentUser["role"]) {
     completedAt: o.completedAt?.toISOString() ?? null,
     archived: o.archived,
     createdAt: o.createdAt.toISOString(),
+    updatedAt: o.updatedAt.toISOString(),
   };
   const client = { id: o.client.id, name: o.client.name };
   const purchasePrice = o.purchasePrice === null ? null : toNumber(o.purchasePrice);
-  if (role === "TEAM") return { ...base, client };
+  const boxes = o.boxes.map((b) => ({ id: b.id, accountName: b.accountName, trackingNumber: b.trackingNumber, carrier: b.carrier }));
+  const pricedBoxes = o.boxes.map((b, i) => ({ ...boxes[i], price: toNumber(b.price) }));
+  if (role === "TEAM") return { ...base, client, boxes };
   const billing = {
     paymentStatus: o.paymentStatus,
     rate: toNumber(o.rate),
@@ -55,7 +60,9 @@ export function serializeOrder(o: OrderRow, role: CurrentUser["role"]) {
   };
   if (role === "CLIENT") {
     // Admin decides per client whether the processing price is shared.
-    return o.client.showPurchasePrice ? { ...base, ...billing, purchasePrice } : { ...base, ...billing };
+    return o.client.showPurchasePrice
+      ? { ...base, ...billing, purchasePrice, boxes: pricedBoxes }
+      : { ...base, ...billing, boxes };
   }
   return {
     ...base,
@@ -65,6 +72,7 @@ export function serializeOrder(o: OrderRow, role: CurrentUser["role"]) {
     processedBy: o.processedBy,
     completedBy: o.completedBy,
     purchasePrice,
+    boxes: pricedBoxes,
   };
 }
 
@@ -79,6 +87,27 @@ export function genOrderNumber(): string {
   const ymd = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
   const rand = crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
   return `ORD-${ymd}-${rand}`;
+}
+
+/** Locks one order row, so edits, processing and price changes cannot overwrite each other. Call inside a transaction. */
+export async function lockOrder(tx: Prisma.TransactionClient, orderId: string) {
+  await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+}
+
+/** Recalculates the order's totals from its boxes. Call after every box change, inside the same transaction. */
+export async function syncOrderSummary(tx: Prisma.TransactionClient, orderId: string) {
+  const boxes = await tx.orderBox.findMany({ where: { orderId }, orderBy: { position: "asc" } });
+  const join = (values: (string | null)[]) => [...new Set(values.filter(Boolean))].join(", ") || null;
+  await tx.order.update({
+    where: { id: orderId },
+    data: {
+      accountName: join(boxes.map((b) => b.accountName)),
+      trackingNumber: join(boxes.map((b) => b.trackingNumber)),
+      carrier: join(boxes.map((b) => b.carrier)),
+      purchasePrice: boxes.reduce((s, b) => s.plus(b.price.toString()), new Decimal(0)).toFixed(2),
+    },
+  });
+  return boxes;
 }
 
 /** Serialises money movement per client. Call inside a transaction. */

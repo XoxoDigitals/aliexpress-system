@@ -1,16 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, fmtDateTime, fmtMoney, PAYMENT_LABELS, trackingUrl } from "@/lib/utils";
+import { api, fmtDateTime, fmtMoney, PAYMENT_LABELS } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Select } from "./ui";
 import { useApp } from "./AppContext";
+import { OrderForm } from "./OrderForm";
+import { PriceForm, ProcessForm, TrackingForm } from "./OrderBoxForms";
+import { TrackingLinks } from "./TrackingLinks";
 import type { OrderRow } from "./OrdersClient";
 
 interface Detail extends OrderRow {
   customerDetails: string;
   productUrl: string;
   hasCard: boolean;
-  carrier: string | null;
+  updatedAt: string;
   processedAt: string | null;
   completedAt: string | null;
   paidAt?: string | null;
@@ -82,11 +85,8 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [accountName, setAccountName] = useState("");
-  const [purchasePrice, setPurchasePrice] = useState("");
-  const [trackingNumber, setTrackingNumber] = useState("");
-  const [carrier, setCarrier] = useState("");
-
+  const [editing, setEditing] = useState(false);
+  const [changingPrice, setChangingPrice] = useState(false);
   const [idDraft, setIdDraft] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -103,10 +103,12 @@ export function OrderDetail({ orderId }: { orderId: string }) {
     setError(null);
     try {
       await api(`/api/orders/${orderId}/${path}`, { body });
-      await load();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
+      await load(); // Also after a failure, which can mean someone else changed the order.
       setBusy(false);
     }
   }
@@ -143,6 +145,13 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const canReassign = role === "ADMIN" && (order.status === "NEW" || order.status === "PROCESSING");
   const currentMissing = order.assignedTo && !team.some((t) => t.id === order.assignedTo?.id);
 
+  const isNew = order.status === "NEW" && !order.archived;
+  const canEdit = role !== "TEAM" && isNew;
+  const canCancel = canEdit || (role === "ADMIN" && order.status === "PROCESSING");
+  const canChangePrice =
+    order.boxes.length > 0 &&
+    (order.status === "PROCESSING" || order.status === "COMPLETED") &&
+    (role === "ADMIN" || (role === "TEAM" && !order.archived));
   const canWork = role === "TEAM" || role === "ADMIN";
   const safeLink = /^https?:\/\//i.test(order.productUrl);
 
@@ -161,20 +170,24 @@ export function OrderDetail({ orderId }: { orderId: string }) {
         ) : (
           <>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">{order.orderNumber}</h1>
-            {role === "ADMIN" && (
+            {role === "ADMIN" && !isNew && (
               <Button variant="ghost" size="sm" onClick={() => { setError(null); setIdDraft(order.orderNumber); }}>Edit ID</Button>
             )}
           </>
         )}
         <Badge status={order.status} />
         {order.paymentStatus && <Badge status={order.paymentStatus}>{PAYMENT_LABELS[order.paymentStatus]}</Badge>}
-        {role === "ADMIN" && (order.status === "NEW" || order.status === "PROCESSING") && (
-          <Button variant="secondary" size="sm" className="ml-auto" disabled={busy} onClick={() => { if (window.confirm("Cancel this order?")) void act("cancel", {}); }}>
-            Cancel order
-          </Button>
-        )}
+        <div className="ml-auto flex gap-2">
+          {canEdit && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setEditing(true)}>Edit order</Button>}
+          {canCancel && (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => { if (window.confirm("Cancel this order?")) void act("cancel", {}); }}>
+              Cancel order
+            </Button>
+          )}
+        </div>
       </div>
       <ErrorNote message={error} />
+      {editing && <OrderForm order={order} onClose={() => { setEditing(false); void load(); }} onSaved={() => { setEditing(false); setError(null); void load(); }} />}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -185,11 +198,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 {role === "ADMIN" && !order.assignedTo ? (
                   <p className="text-sm text-slate-600">Choose a team member under Assigned to first.</p>
                 ) : (
-                  <form className="grid items-end gap-4 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); void act("process", { accountName, purchasePrice }); }}>
-                    <Field label="Account name *"><Input value={accountName} onChange={(e) => setAccountName(e.target.value)} required /></Field>
-                    <Field label="Price *"><Input type="number" min="0" step="0.01" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} required /></Field>
-                    <Button type="submit" disabled={busy}>Set Processing</Button>
-                  </form>
+                  <ProcessForm key={order.quantity} quantity={order.quantity} busy={busy} onSubmit={(boxes) => void act("process", { boxes, updatedAt: order.updatedAt })} />
                 )}
               </CardBody>
             </Card>
@@ -198,16 +207,21 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             <Card className="border-emerald-200">
               <CardHeader><h2 className="font-semibold text-slate-900">Add tracking</h2></CardHeader>
               <CardBody>
-                <form className="grid items-end gap-4 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); void act("tracking", { trackingNumber, carrier }); }}>
-                  <Field label="Tracking number *"><Input value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} required /></Field>
-                  <Field label="Carrier">
-                    <Select value={carrier} onChange={(e) => setCarrier(e.target.value)}>
-                      <option value="">Not specified</option>
-                      {["USPS", "UPS", "FedEx", "DHL", "Other"].map((c) => <option key={c}>{c}</option>)}
-                    </Select>
-                  </Field>
-                  <Button type="submit" disabled={busy}>Save and complete</Button>
-                </form>
+                <TrackingForm boxes={order.boxes} busy={busy} onSubmit={(boxes) => void act("tracking", { boxes })} />
+              </CardBody>
+            </Card>
+          )}
+
+          {canChangePrice && changingPrice && (
+            <Card>
+              <CardHeader><h2 className="font-semibold text-slate-900">Change processing price</h2></CardHeader>
+              <CardBody>
+                <PriceForm
+                  boxes={order.boxes}
+                  busy={busy}
+                  onCancel={() => setChangingPrice(false)}
+                  onSubmit={async (boxes) => { if (await act("price", { boxes })) setChangingPrice(false); }}
+                />
               </CardBody>
             </Card>
           )}
@@ -223,6 +237,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                   {safeLink ? <a href={order.productUrl} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{order.productUrl}</a> : order.productUrl}
                 </Info>
                 <Info label="Variant">{order.variantName}</Info>
+                <Info label="Quantity">{order.quantity}</Info>
                 <div>
                   <dt className="text-xs font-medium text-slate-500">Card info</dt>
                   <dd className="mt-0.5">
@@ -250,19 +265,20 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 ) : (
                   role === "ADMIN" && <Info label="Assigned to">{order.assignedTo?.name}</Info>
                 )}
-                <Info label="Account name">{order.accountName}</Info>
-                <Info label="Tracking">
-                  {order.trackingNumber ? (
-                    <>
-                      <a href={trackingUrl(order.trackingNumber)} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
-                        {order.trackingNumber}
-                      </a>
-                      {order.carrier ? ` (${order.carrier})` : ""}
-                    </>
-                  ) : null}
-                </Info>
-                {role !== "TEAM" && <Info label="Rate">{fmtMoney(order.rate)}</Info>}
-                {order.purchasePrice !== undefined && <Info label="Processing price">{fmtMoney(order.purchasePrice)}</Info>}
+                {order.boxes.length === 0 && <Info label="Account name">{null}</Info>}
+                {order.boxes.map((b, i) => (
+                  <div key={b.id} className={order.boxes.length > 1 ? "space-y-2 rounded-xl border border-slate-200 p-3" : "space-y-3"}>
+                    {order.boxes.length > 1 && <p className="text-xs font-semibold text-slate-700">Box {i + 1}</p>}
+                    <Info label="Account name">{b.accountName}</Info>
+                    <Info label="Tracking"><TrackingLinks boxes={[b]} showCarrier /></Info>
+                    {order.boxes.length > 1 && b.price !== undefined && <Info label="Processing price">{fmtMoney(b.price)}</Info>}
+                  </div>
+                ))}
+                {role !== "TEAM" && <Info label={order.quantity > 1 ? `Rate for ${order.quantity} units` : "Rate"}>{fmtMoney(order.rate)}</Info>}
+                {order.purchasePrice !== undefined && <Info label={order.boxes.length > 1 ? "Total processing price" : "Processing price"}>{fmtMoney(order.purchasePrice)}</Info>}
+                {canChangePrice && !changingPrice && (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setChangingPrice(true)}>Change processing price</Button>
+                )}
                 {role !== "TEAM" && order.paidAt && <Info label="Paid">{fmtDateTime(order.paidAt)}</Info>}
               </dl>
             </CardBody>

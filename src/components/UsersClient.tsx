@@ -134,7 +134,7 @@ export function UsersClient({ currentUserId }: { currentUserId: string }) {
               <Input type="password" autoComplete="new-password" minLength={8} value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} required={!draft.id} />
             </Field>
             {draft.role === "CLIENT" && (
-              <Field label="Rate per order *" hint={draft.id ? "Applies to new orders. Existing orders keep their rate." : undefined}>
+              <Field label="Rate per unit *" hint={draft.id ? "Applies to new orders. Existing orders keep their rate." : "Multiplied by the order quantity."}>
                 <Input type="number" min="0.01" step="0.01" value={draft.ratePerOrder} onChange={(e) => setDraft({ ...draft, ratePerOrder: e.target.value })} required />
               </Field>
             )}

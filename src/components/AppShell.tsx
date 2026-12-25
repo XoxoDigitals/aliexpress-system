@@ -65,18 +65,20 @@ export function AppShell({ userName, children }: { userName: string; children: R
         </nav>
         <div className="border-t border-slate-100 p-4">
           <p className="truncate text-xs font-semibold text-slate-800">{userName}</p>
-          <button onClick={() => signOut({ callbackUrl: "/login" })} className="mt-0.5 text-[11px] font-medium text-slate-500 hover:text-rose-600">
-            Sign out
-          </button>
+          <div className="mt-1 flex gap-3 text-[11px] font-medium text-slate-500">
+            <Link href="/account" className="hover:text-brand-700">Change password</Link>
+            <button onClick={() => signOut({ callbackUrl: "/login" })} className="hover:text-rose-600">Sign out</button>
+          </div>
         </div>
       </aside>
 
       <header className="border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
         <div className="flex items-center justify-between">
           <p className="font-bold text-slate-900">Order System</p>
-          <button onClick={() => signOut({ callbackUrl: "/login" })} className="text-xs font-medium text-slate-500">
-            Sign out
-          </button>
+          <div className="flex gap-4 text-xs font-medium text-slate-500">
+            <Link href="/account">Change password</Link>
+            <button onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
+          </div>
         </div>
         {switcher && <div className="mt-3">{switcher}</div>}
         <nav className="-mx-1 mt-3 flex gap-1 overflow-x-auto">

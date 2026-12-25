@@ -1,10 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, fmtDate, fmtMoney, PAYMENT_LABELS, trackingUrl } from "@/lib/utils";
+import { api, fmtDate, fmtMoney, PAYMENT_LABELS } from "@/lib/utils";
 import { Badge, Button, Card, EmptyState, ErrorNote, Input, Select } from "./ui";
 import { useApp } from "./AppContext";
+import { TrackingLinks } from "./TrackingLinks";
 import { OrderForm } from "./OrderForm";
+
+export interface OrderBox {
+  id: string;
+  accountName: string;
+  trackingNumber: string | null;
+  carrier: string | null;
+  price?: number;
+}
 
 export interface OrderRow {
   id: string;
@@ -14,8 +23,9 @@ export interface OrderRow {
   clientReference: string | null;
   customerName: string;
   variantName: string;
+  quantity: number;
   accountName: string | null;
-  trackingNumber: string | null;
+  boxes: OrderBox[];
   createdAt: string;
   rate?: number;
   purchasePrice?: number | null;
@@ -212,6 +222,7 @@ export function OrdersClient({ archived }: { archived: boolean }) {
                 {role !== "CLIENT" && <th className="px-4 py-3">Client</th>}
                 <th className="px-4 py-3">Customer</th>
                 <th className="px-4 py-3">Variant</th>
+                <th className="px-4 py-3">Qty</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Account</th>
                 <th className="px-4 py-3">Tracking</th>
@@ -238,16 +249,11 @@ export function OrdersClient({ archived }: { archived: boolean }) {
                   {role !== "CLIENT" && <td className="px-4 py-3">{o.client?.name}</td>}
                   <td className="px-4 py-3">{o.customerName}</td>
                   <td className="max-w-[180px] truncate px-4 py-3" title={o.variantName}>{o.variantName}</td>
+                  <td className="px-4 py-3 tabular-nums">{o.quantity}</td>
                   <td className="px-4 py-3"><Badge status={o.status} /></td>
                   <td className="px-4 py-3">{o.accountName || "—"}</td>
                   <td className="px-4 py-3">
-                    {o.trackingNumber ? (
-                      <a href={trackingUrl(o.trackingNumber)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">
-                        {o.trackingNumber}
-                      </a>
-                    ) : (
-                      "—"
-                    )}
+                    <TrackingLinks boxes={o.boxes} />
                   </td>
                   {isAdmin && <td className="px-4 py-3">{o.assignedTo?.name || <span className="text-slate-400">Unassigned</span>}</td>}
                   {showBilling && <td className="px-4 py-3"><Badge status={o.paymentStatus}>{PAYMENT_LABELS[o.paymentStatus ?? ""]}</Badge></td>}
@@ -268,7 +274,7 @@ export function OrdersClient({ archived }: { archived: boolean }) {
         </div>
       )}
 
-      {creating && <OrderForm onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Order created."); void load(); }} />}
+      {creating && <OrderForm onClose={() => setCreating(false)} onSaved={() => { setCreating(false); setNotice("Order created."); void load(); }} />}
     </div>
   );
 }

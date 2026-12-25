@@ -116,7 +116,7 @@ export const POST = handle(async (req: Request) => {
       clientId: client.id,
       createdById: user.id,
       assignedToId: assignee,
-      rate: client.ratePerOrder,
+      rate: client.ratePerOrder.mul(body.quantity),
       events: {
         create: [
           { actorId: user.id, type: "CREATED", message: "Order created" },

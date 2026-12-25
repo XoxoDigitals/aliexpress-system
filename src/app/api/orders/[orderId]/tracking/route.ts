@@ -3,36 +3,51 @@ import { ok, handle, parseJson } from "@/lib/api";
 import { httpError, requireUser } from "@/lib/session";
 import { trackingSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
-import { applyCreditToOrder, orderInclude, orderScope, serializeOrder } from "@/lib/orders";
+import { applyCreditToOrder, lockOrder, orderInclude, orderScope, serializeOrder, syncOrderSummary } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
+/** Saves tracking for some or all boxes. The order completes once every box has a tracking number. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId: string }> }) => {
   const user = await requireUser("TEAM", "ADMIN");
   const { orderId } = await ctx.params;
   const body = trackingSchema.parse(await parseJson(req));
 
-  const order = await prisma.$transaction(async (tx) => {
-    const moved = await tx.order.updateMany({
+  const { order, completed } = await prisma.$transaction(async (tx) => {
+    await lockOrder(tx, orderId);
+    const current = await tx.order.findFirst({
       where: { AND: [{ id: orderId, status: "PROCESSING", archived: false }, orderScope(user)] },
+      select: { clientId: true },
+    });
+    if (!current) throw httpError(409, "Order must be processing before adding tracking");
+
+    for (const b of body.boxes) {
+      const saved = await tx.orderBox.updateMany({
+        where: { id: b.id, orderId },
+        data: { trackingNumber: b.trackingNumber, carrier: b.carrier },
+      });
+      if (saved.count !== 1) throw httpError(409, "This order has changed. Reload the page and try again");
+    }
+    const boxes = await syncOrderSummary(tx, orderId);
+    const completed = boxes.every((b) => b.trackingNumber);
+    if (completed) {
+      await tx.order.update({
+        where: { id: orderId },
+        data: { status: "COMPLETED", paymentStatus: "PENDING", completedById: user.id, completedAt: new Date() },
+      });
+    }
+    await tx.orderEvent.create({
       data: {
-        status: "COMPLETED",
-        paymentStatus: "PENDING",
-        trackingNumber: body.trackingNumber,
-        carrier: body.carrier,
-        completedById: user.id,
-        completedAt: new Date(),
+        orderId,
+        actorId: user.id,
+        type: completed ? "COMPLETED" : "TRACKING",
+        message: `Tracking added: ${body.boxes.map((b) => b.trackingNumber).join(", ")}`,
       },
     });
-    if (moved.count !== 1) throw httpError(409, "Order must be processing before adding tracking");
-    await tx.orderEvent.create({
-      data: { orderId, actorId: user.id, type: "COMPLETED", message: `Tracking added: ${body.trackingNumber}` },
-    });
-    const { clientId } = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { clientId: true } });
-    await applyCreditToOrder(tx, orderId, clientId, user.id);
-    return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: orderInclude });
+    if (completed) await applyCreditToOrder(tx, orderId, current.clientId, user.id);
+    return { completed, order: await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: orderInclude }) };
   });
 
-  await audit({ userId: user.id, action: "COMPLETE", entity: "Order", entityId: orderId });
+  await audit({ userId: user.id, action: completed ? "COMPLETE" : "TRACKING", entity: "Order", entityId: orderId });
   return ok(serializeOrder(order, user.role));
 });

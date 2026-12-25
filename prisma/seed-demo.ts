@@ -75,6 +75,19 @@ async function main() {
     const completedAt = status === "COMPLETED" ? new Date(processedAt!.getTime() + (4 + random() * 40) * 3_600_000) : null;
     const customerDetails = `${person}\n${100 + Math.floor(random() * 8900)} Example St\n${city}, ${state} ${zip}\nUnited States\n+1 555-01${String(Math.floor(random() * 100)).padStart(2, "0")}`;
 
+    // Every sixth order has two units, bought from two accounts and shipped in two parcels.
+    const quantity = i % 6 === 0 ? 2 : 1;
+    const boxes = worked
+      ? Array.from({ length: quantity }, (_, b) => ({
+          position: b + 1,
+          accountName: ACCOUNTS[(i + b) % ACCOUNTS.length],
+          price: DEMO_PURCHASE_PRICE_PKR,
+          trackingNumber: status === "COMPLETED" ? `DEMO${100000000 + i * 7919 + b}` : null,
+          carrier: status === "COMPLETED" ? pick(CARRIERS) : null,
+        }))
+      : [];
+    const join = (values: (string | null)[]) => [...new Set(values.filter(Boolean))].join(", ") || null;
+
     await prisma.order.create({
       data: {
         orderNumber,
@@ -89,13 +102,15 @@ async function main() {
         productUrl: `https://shop.example.com/products/${slug}`,
         variantName,
         cardInfoEnc: status === "NEW" ? encryptForOrder("DEMO CARD, NOT REAL\n4242 4242 4242 4242  12/30  123", orderNumber) : null,
-        rate: client.ratePerOrder!,
-        accountName: worked ? pick(ACCOUNTS) : null,
-        purchasePrice: worked ? DEMO_PURCHASE_PRICE_PKR : null,
+        quantity,
+        rate: client.ratePerOrder!.mul(quantity),
+        boxes: { create: boxes },
+        accountName: join(boxes.map((b) => b.accountName)),
+        purchasePrice: worked ? DEMO_PURCHASE_PRICE_PKR * quantity : null,
         processedById: worked ? assignee?.id : null,
         processedAt,
-        trackingNumber: status === "COMPLETED" ? `DEMO${String(100000000 + i * 7919)}` : null,
-        carrier: status === "COMPLETED" ? pick(CARRIERS) : null,
+        trackingNumber: join(boxes.map((b) => b.trackingNumber)),
+        carrier: join(boxes.map((b) => b.carrier)),
         completedById: status === "COMPLETED" ? assignee?.id : null,
         completedAt,
         archived: status === "CANCELLED",

@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { MAX_QUANTITY } from "./utils";
 
 const money = z.coerce.number().finite().min(0).max(1_000_000);
+// Coercion alone would turn a blank price into 0.
+const requiredMoney = z.preprocess((v) => (v === "" || v === null ? undefined : v), money);
 const positiveMoney = z.coerce.number().finite().positive().max(10_000_000);
 const optionalText = (max: number) =>
   z
@@ -30,6 +33,11 @@ const orderNumber = z
   .max(60)
   .regex(/^[A-Za-z0-9#._\/ -]+$/, "Use letters, numbers, spaces, or # . _ / -");
 
+const quantity = z.coerce.number().int("Use a whole number").min(1, "At least 1").max(MAX_QUANTITY);
+
+const customerDetails = z.string().trim().min(1, "Paste the customer details").max(1000);
+const variantName = z.string().trim().min(1, "Required").max(200);
+
 export const orderCreateSchema = z.object({
   orderNumber: z
     .union([z.literal(""), orderNumber])
@@ -39,13 +47,23 @@ export const orderCreateSchema = z.object({
   clientId: z.string().optional(), // required for admin, ignored for clients
   assignedToId: z.string().optional().nullable(), // admin only
   clientReference: optionalText(120),
-  customerDetails: z.string().trim().min(1, "Paste the customer details").max(1000),
+  customerDetails,
   productUrl: httpUrl,
-  variantName: z.string().trim().min(1, "Required").max(200),
+  variantName,
+  quantity: quantity.default(1),
   cardInfo: optionalText(1000),
 });
 
-export const orderUpdateSchema = z.object({ orderNumber });
+// Fields left out are not changed. A blank cardInfo keeps the saved one.
+export const orderUpdateSchema = z.object({
+  orderNumber: orderNumber.optional(),
+  clientReference: z.string().trim().max(120).optional(), // admin only
+  customerDetails: customerDetails.optional(),
+  productUrl: httpUrl.optional(),
+  variantName: variantName.optional(),
+  quantity: quantity.optional(),
+  cardInfo: z.string().trim().max(1000).optional(),
+});
 
 export const assignSchema = z.object({
   orderIds: z.array(z.string().min(1)).min(1).max(500),
@@ -53,13 +71,28 @@ export const assignSchema = z.object({
 });
 
 export const processSchema = z.object({
-  accountName: z.string().trim().min(1, "Account name is required").max(160),
-  purchasePrice: money,
+  updatedAt: z.string().datetime(), // the version of the order the user was looking at
+  boxes: z
+    .array(z.object({ accountName: z.string().trim().min(1, "Account name is required").max(160), price: requiredMoney }))
+    .min(1)
+    .max(MAX_QUANTITY),
+});
+
+export const priceSchema = z.object({
+  boxes: z.array(z.object({ id: z.string().min(1), price: requiredMoney })).min(1).max(MAX_QUANTITY),
 });
 
 export const trackingSchema = z.object({
-  trackingNumber: z.string().trim().min(3, "Tracking number is required").max(120),
-  carrier: optionalText(60),
+  boxes: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        trackingNumber: z.string().trim().min(3, "Tracking number is too short").max(120),
+        carrier: optionalText(60),
+      })
+    )
+    .min(1, "Enter at least one tracking number")
+    .max(MAX_QUANTITY),
 });
 
 export const paymentSchema = z.object({
@@ -70,6 +103,11 @@ export const paymentSchema = z.object({
 });
 
 const password = z.string().min(8, "At least 8 characters").max(200);
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Enter your current password").max(200),
+  newPassword: password,
+});
 
 export const createUserSchema = z
   .object({

@@ -8,6 +8,9 @@ export function fmtMoney(v: number | null | undefined): string {
   return `Rs ${v.toLocaleString("en-PK", { minimumFractionDigits: digits, maximumFractionDigits: 2 })}`;
 }
 
+/** Most units allowed on one order. */
+export const MAX_QUANTITY = 50;
+
 /** Cainiao global tracking page for a tracking number. */
 export function trackingUrl(trackingNumber: string): string {
   return `https://global.cainiao.com/newDetail.htm?mailNoList=${encodeURIComponent(trackingNumber.trim())}`;
