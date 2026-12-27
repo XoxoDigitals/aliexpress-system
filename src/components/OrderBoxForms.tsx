@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Button, Field, Input, Select } from "./ui";
 import type { OrderBox } from "./OrdersClient";
 
-const ROW = "grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]";
 const CARRIERS = ["USPS", "UPS", "FedEx", "DHL", "Other"];
 
 function BoxTitle({ index, total, note }: { index: number; total: number; note?: string }) {
@@ -16,52 +15,75 @@ function BoxTitle({ index, total, note }: { index: number; total: number; note?:
   );
 }
 
-/** Starts with one box per unit. Boxes can be removed when one account buys several units. */
-export function ProcessForm({ quantity, busy, onSubmit }: {
+/** Shows one box per unit. Only one has to be filled in, the rest can be added after processing starts. */
+export function ProcessForm({ quantity, hasCard, busy, onSubmit }: {
   quantity: number;
+  hasCard: boolean;
   busy: boolean;
   onSubmit: (boxes: { accountName: string; price: string }[]) => void;
 }) {
-  const [boxes, setBoxes] = useState(() => Array.from({ length: quantity }, (_, key) => ({ key, accountName: "", price: "" })));
-  const set = (key: number, patch: { accountName?: string; price?: string }) =>
-    setBoxes((all) => all.map((b) => (b.key === key ? { ...b, ...patch } : b)));
+  const [boxes, setBoxes] = useState(() => Array.from({ length: quantity }, () => ({ accountName: "", price: "" })));
+  const set = (index: number, patch: { accountName?: string; price?: string }) =>
+    setBoxes((all) => all.map((b, i) => (i === index ? { ...b, ...patch } : b)));
+  const started = (b: { accountName: string; price: string }) => Boolean(b.accountName.trim() || b.price);
+  const filled = boxes.filter(started);
 
   return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => { e.preventDefault(); onSubmit(boxes.map(({ accountName, price }) => ({ accountName, price }))); }}
-    >
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSubmit(filled); }}>
       {quantity > 1 && (
-        <p className="text-sm text-slate-600">Quantity is {quantity}. Remove a box if one account bought more than one unit.</p>
+        <p className="text-sm text-slate-600">
+          Quantity is {quantity}. Fill in the boxes you have now and leave the rest blank. You can add them later.
+          {hasCard && " Card info is deleted when you set Processing, so copy it first if you still need it."}
+        </p>
       )}
-      {boxes.map((b, i) => (
-        <div key={b.key}>
-          <BoxTitle index={i} total={quantity} />
-          <div className={ROW}>
-            <Field label="Account name *"><Input value={b.accountName} maxLength={160} onChange={(e) => set(b.key, { accountName: e.target.value })} required /></Field>
-            <Field label="Price *"><Input type="number" min="0" step="0.01" value={b.price} onChange={(e) => set(b.key, { price: e.target.value })} required /></Field>
-            {boxes.length > 1 && (
-              <Button type="button" variant="ghost" aria-label={`Remove box ${i + 1}`} onClick={() => setBoxes(boxes.filter((x) => x.key !== b.key))}>Remove</Button>
-            )}
+      {boxes.map((b, i) => {
+        const required = started(b) || (filled.length === 0 && i === 0);
+        return (
+          <div key={i}>
+            <BoxTitle index={i} total={quantity} />
+            <BoxFields {...b} required={required} onChange={(patch) => set(i, patch)} />
           </div>
-        </div>
-      ))}
-      <div className="flex flex-wrap gap-2">
-        {boxes.length < quantity && (
-          <Button type="button" variant="secondary" onClick={() => setBoxes([...boxes, { key: Math.max(...boxes.map((b) => b.key)) + 1, accountName: "", price: "" }])}>
-            Add box
-          </Button>
-        )}
-        <Button type="submit" disabled={busy}>Set Processing</Button>
-      </div>
+        );
+      })}
+      <Button type="submit" disabled={busy}>Set Processing</Button>
     </form>
   );
 }
 
-export function TrackingForm({ boxes, busy, onSubmit }: {
-  boxes: OrderBox[];
+function BoxFields({ accountName, price, required, onChange }: {
+  accountName: string;
+  price: string;
+  required: boolean;
+  onChange: (patch: { accountName?: string; price?: string }) => void;
+}) {
+  const mark = required ? " *" : "";
+  return (
+    <div className="grid items-end gap-4 sm:grid-cols-2">
+      <Field label={`Account name${mark}`}><Input value={accountName} maxLength={160} onChange={(e) => onChange({ accountName: e.target.value })} required={required} /></Field>
+      <Field label={`Price${mark}`}><Input type="number" min="0" step="0.01" value={price} onChange={(e) => onChange({ price: e.target.value })} required={required} /></Field>
+    </div>
+  );
+}
+
+/** Adds one more box to an order that is already processing. */
+export function AddBoxForm({ busy, onSubmit }: {
   busy: boolean;
-  onSubmit: (boxes: { id: string; trackingNumber: string; carrier: string }[]) => void;
+  onSubmit: (box: { accountName: string; price: string }) => void;
+}) {
+  const [box, setBox] = useState({ accountName: "", price: "" });
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSubmit(box); }}>
+      <BoxFields {...box} required onChange={(patch) => setBox((b) => ({ ...b, ...patch }))} />
+      <Button type="submit" disabled={busy}>Add box</Button>
+    </form>
+  );
+}
+
+export function TrackingForm({ boxes, quantity, busy, onSubmit }: {
+  boxes: OrderBox[];
+  quantity: number;
+  busy: boolean;
+  onSubmit: (boxes: { id: string; trackingNumber: string; carrier: string }[], complete: boolean) => void;
 }) {
   const [draft, setDraft] = useState<Record<string, { trackingNumber?: string; carrier?: string }>>({});
   const set = (id: string, patch: { trackingNumber?: string; carrier?: string }) =>
@@ -74,15 +96,15 @@ export function TrackingForm({ boxes, busy, onSubmit }: {
   const changed = rows.filter(
     (r) => r.trackingNumber.trim() && (r.trackingNumber.trim() !== r.box.trackingNumber || r.carrier !== (r.box.carrier ?? ""))
   );
-  const completes = rows.every((r) => r.trackingNumber.trim());
+  const allTracked = rows.every((r) => r.trackingNumber.trim());
+  const missing = quantity - boxes.length;
+  const submit = (complete: boolean) =>
+    onSubmit(changed.map((r) => ({ id: r.box.id, trackingNumber: r.trackingNumber, carrier: r.carrier })), complete);
 
   return (
     <form
       className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSubmit(changed.map((r) => ({ id: r.box.id, trackingNumber: r.trackingNumber, carrier: r.carrier })));
-      }}
+      onSubmit={(e) => { e.preventDefault(); submit(false); }}
     >
       {rows.map((r, i) => (
         <div key={r.box.id}>
@@ -100,8 +122,24 @@ export function TrackingForm({ boxes, busy, onSubmit }: {
           </div>
         </div>
       ))}
-      <Button type="submit" disabled={busy || changed.length === 0}>{completes ? "Save and complete" : "Save tracking"}</Button>
-      {rows.length > 1 && <p className="text-xs text-slate-500">The order completes when every box has a tracking number.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy || changed.length === 0}>{allTracked && missing <= 0 ? "Save and complete" : "Save tracking"}</Button>
+        {allTracked && missing > 0 && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => { if (window.confirm("Complete this order without adding more boxes?")) submit(true); }}
+          >
+            Complete without more boxes
+          </Button>
+        )}
+      </div>
+      {missing > 0 ? (
+        <p className="text-xs text-slate-500">{boxes.length} of {quantity} boxes added. The order stays in Processing until you add the rest or complete it without them.</p>
+      ) : (
+        rows.length > 1 && <p className="text-xs text-slate-500">The order completes when every box has a tracking number.</p>
+      )}
     </form>
   );
 }

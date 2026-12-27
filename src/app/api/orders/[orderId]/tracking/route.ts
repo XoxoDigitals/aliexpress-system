@@ -7,7 +7,10 @@ import { applyCreditToOrder, lockClient, lockOrder, orderInclude, orderScope, se
 
 export const dynamic = "force-dynamic";
 
-/** Saves tracking for some or all boxes. The order completes once every box has a tracking number. */
+/**
+ * Saves tracking for some or all boxes. The order completes once every box has a tracking number
+ * and there is a box for every unit, or the user confirms that no more boxes are coming.
+ */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId: string }> }) => {
   const user = await requireUser("TEAM", "ADMIN");
   const { orderId } = await ctx.params;
@@ -21,7 +24,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
     await lockOrder(tx, orderId);
     const current = await tx.order.findFirst({
       where: { AND: [{ id: orderId, status: "PROCESSING", archived: false }, orderScope(user)] },
-      select: { clientId: true },
+      select: { clientId: true, quantity: true },
     });
     if (!current) throw httpError(409, "Order must be processing before adding tracking");
 
@@ -33,7 +36,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
       if (saved.count !== 1) throw httpError(409, "This order has changed. Reload the page and try again");
     }
     const boxes = await syncOrderSummary(tx, orderId);
-    const completed = boxes.every((b) => b.trackingNumber);
+    const completed = boxes.every((b) => b.trackingNumber) && (body.complete || boxes.length >= current.quantity);
+    if (!completed && body.boxes.length === 0) throw httpError(409, "Add tracking to every box before completing the order");
     if (completed) {
       await tx.order.update({
         where: { id: orderId },
@@ -45,7 +49,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
         orderId,
         actorId: user.id,
         type: completed ? "COMPLETED" : "TRACKING",
-        message: `Tracking added: ${body.boxes.map((b) => b.trackingNumber).join(", ")}`,
+        message: body.boxes.length ? `Tracking added: ${body.boxes.map((b) => b.trackingNumber).join(", ")}` : "Order completed",
       },
     });
     if (completed) await applyCreditToOrder(tx, orderId, current.clientId, user.id);

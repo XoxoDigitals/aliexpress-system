@@ -19,8 +19,8 @@ An order processing portal with three roles.
 
 1. A client or admin pastes the customer details, product link, variant, quantity, and card info. The charge is the client's current rate x quantity, and that rate stays locked on the order.
 2. Admin assigns it, individually or in bulk, to a team member.
-3. The team member can reveal the masked card info, then enters **Account Name** and **Price** to set it to **Processing**. Orders with quantity 2 or more get one box per unit, and boxes can be removed when one account buys several. This permanently deletes the card info.
-4. The team member adds **tracking** to each box. Once every box has it, the order becomes **Completed** and **Payment pending**.
+3. The team member can reveal the masked card info, then enters **Account Name** and **Price** to set it to **Processing**. Orders with quantity 2 or more offer one box per unit. One box is enough to start, and the rest can be added while the order is processing. Setting Processing permanently deletes the card info.
+4. The team member adds **tracking** to each box. Once there is a box for every unit and each has tracking, or the team member completes it without more boxes, the order becomes **Completed** and **Payment pending**.
 5. Admin records **Amount In**, applied oldest-first or to selected orders. Paid orders move to **Archive**, and any remainder stays as client credit that pays future orders automatically.
 
 ## Local setup

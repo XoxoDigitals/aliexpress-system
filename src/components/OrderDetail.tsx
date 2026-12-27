@@ -5,7 +5,7 @@ import { api, fmtDateTime, fmtMoney, PAYMENT_LABELS } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Select } from "./ui";
 import { useApp } from "./AppContext";
 import { OrderForm } from "./OrderForm";
-import { PriceForm, ProcessForm, TrackingForm } from "./OrderBoxForms";
+import { AddBoxForm, PriceForm, ProcessForm, TrackingForm } from "./OrderBoxForms";
 import { AccountNameForm } from "./AccountNameForm";
 import { RateForm } from "./RateForm";
 import { TrackingLinks } from "./TrackingLinks";
@@ -204,7 +204,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 {role === "ADMIN" && !order.assignedTo ? (
                   <p className="text-sm text-slate-600">Choose a team member under Assigned to first.</p>
                 ) : (
-                  <ProcessForm key={order.quantity} quantity={order.quantity} busy={busy} onSubmit={(boxes) => void act("process", { boxes, updatedAt: order.updatedAt })} />
+                  <ProcessForm key={order.quantity} quantity={order.quantity} hasCard={order.hasCard} busy={busy} onSubmit={(boxes) => void act("process", { boxes, updatedAt: order.updatedAt })} />
                 )}
               </CardBody>
             </Card>
@@ -213,7 +213,15 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             <Card className="border-emerald-200">
               <CardHeader><h2 className="font-semibold text-slate-900">Add tracking</h2></CardHeader>
               <CardBody>
-                <TrackingForm boxes={order.boxes} busy={busy} onSubmit={(boxes) => void act("tracking", { boxes })} />
+                <TrackingForm boxes={order.boxes} quantity={order.quantity} busy={busy} onSubmit={(boxes, complete) => void act("tracking", { boxes, complete })} />
+              </CardBody>
+            </Card>
+          )}
+          {canWork && order.status === "PROCESSING" && order.boxes.length < order.quantity && (
+            <Card>
+              <CardHeader><h2 className="font-semibold text-slate-900">Add box {order.boxes.length + 1} of {order.quantity}</h2></CardHeader>
+              <CardBody>
+                <AddBoxForm key={order.boxes.length} busy={busy} onSubmit={(box) => void act("box", box)} />
               </CardBody>
             </Card>
           )}

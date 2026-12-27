@@ -72,10 +72,12 @@ export const assignSchema = z.object({
 
 const accountName = z.string().trim().min(1, "Account name is required").max(160);
 
+export const boxSchema = z.object({ accountName, price: requiredMoney });
+
 export const processSchema = z.object({
   updatedAt: z.string().datetime(), // the version of the order the user was looking at
   boxes: z
-    .array(z.object({ accountName, price: requiredMoney }))
+    .array(boxSchema)
     .min(1)
     .max(MAX_QUANTITY),
 });
@@ -89,6 +91,7 @@ export const accountNameSchema = z.object({ boxId: z.string().min(1), accountNam
 export const rateSchema = z.object({ rate: z.coerce.number().finite().min(0.01, "Enter a rate greater than 0").max(10_000_000) });
 
 export const trackingSchema = z.object({
+  complete: z.boolean().default(false), // finish even though there are fewer boxes than units
   boxes: z
     .array(
       z.object({
@@ -97,9 +100,8 @@ export const trackingSchema = z.object({
         carrier: optionalText(60),
       })
     )
-    .min(1, "Enter at least one tracking number")
     .max(MAX_QUANTITY),
-});
+}).refine((v) => v.complete || v.boxes.length > 0, { path: ["boxes"], message: "Enter at least one tracking number" });
 
 export const paymentSchema = z.object({
   clientId: z.string().min(1),
