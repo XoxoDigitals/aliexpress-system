@@ -8,6 +8,7 @@ An order processing portal with three roles.
 | Edit or cancel orders | Before processing (can also cancel while processing) | Own, before processing | No |
 | See orders | All, with client switcher | Own | Assigned only |
 | Rate per unit | Sets and sees, can change it on one unpaid order | Sees | Hidden |
+| Account name | Sees and changes | Sees | Enters and sees |
 | Processing price | Sees and changes | Hidden unless admin allows | Enters and changes, saved value hidden |
 | Account name, status, tracking | Sees | Sees | Sees and enters |
 | Payments | Records Amount In | Sees balance and history | Hidden |

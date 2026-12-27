@@ -6,6 +6,7 @@ import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Sel
 import { useApp } from "./AppContext";
 import { OrderForm } from "./OrderForm";
 import { PriceForm, ProcessForm, TrackingForm } from "./OrderBoxForms";
+import { AccountNameForm } from "./AccountNameForm";
 import { RateForm } from "./RateForm";
 import { TrackingLinks } from "./TrackingLinks";
 import type { OrderRow } from "./OrdersClient";
@@ -89,6 +90,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const [editing, setEditing] = useState(false);
   const [changingPrice, setChangingPrice] = useState(false);
   const [changingRate, setChangingRate] = useState(false);
+  const [renamingBox, setRenamingBox] = useState<string | null>(null);
   const [idDraft, setIdDraft] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -155,6 +157,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
     order.boxes.length > 0 &&
     (order.status === "PROCESSING" || order.status === "COMPLETED") &&
     (role === "ADMIN" || (role === "TEAM" && !order.archived));
+  const canRename = role === "ADMIN" && (order.status === "PROCESSING" || order.status === "COMPLETED");
   const canWork = role === "TEAM" || role === "ADMIN";
   const safeLink = /^https?:\/\//i.test(order.productUrl);
 
@@ -272,7 +275,21 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 {order.boxes.map((b, i) => (
                   <div key={b.id} className={order.boxes.length > 1 ? "space-y-2 rounded-xl border border-slate-200 p-3" : "space-y-3"}>
                     {order.boxes.length > 1 && <p className="text-xs font-semibold text-slate-700">Box {i + 1}</p>}
-                    <Info label="Account name">{b.accountName}</Info>
+                    {canRename && renamingBox === b.id ? (
+                      <AccountNameForm
+                        accountName={b.accountName}
+                        busy={busy}
+                        onCancel={() => setRenamingBox(null)}
+                        onSubmit={async (accountName) => { if (await act("account", { boxId: b.id, accountName })) setRenamingBox(null); }}
+                      />
+                    ) : (
+                      <>
+                        <Info label="Account name">{b.accountName}</Info>
+                        {canRename && (
+                          <Button type="button" variant="secondary" size="sm" onClick={() => setRenamingBox(b.id)}>Change name</Button>
+                        )}
+                      </>
+                    )}
                     <Info label="Tracking"><TrackingLinks boxes={[b]} showCarrier /></Info>
                     {order.boxes.length > 1 && b.price !== undefined && <Info label="Processing price">{fmtMoney(b.price)}</Info>}
                   </div>

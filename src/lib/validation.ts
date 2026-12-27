@@ -70,10 +70,12 @@ export const assignSchema = z.object({
   teamMemberId: z.string().min(1).nullable(),
 });
 
+const accountName = z.string().trim().min(1, "Account name is required").max(160);
+
 export const processSchema = z.object({
   updatedAt: z.string().datetime(), // the version of the order the user was looking at
   boxes: z
-    .array(z.object({ accountName: z.string().trim().min(1, "Account name is required").max(160), price: requiredMoney }))
+    .array(z.object({ accountName, price: requiredMoney }))
     .min(1)
     .max(MAX_QUANTITY),
 });
@@ -81,6 +83,8 @@ export const processSchema = z.object({
 export const priceSchema = z.object({
   boxes: z.array(z.object({ id: z.string().min(1), price: requiredMoney })).min(1).max(MAX_QUANTITY),
 });
+
+export const accountNameSchema = z.object({ boxId: z.string().min(1), accountName });
 
 export const rateSchema = z.object({ rate: z.coerce.number().finite().min(0.01, "Enter a rate greater than 0").max(10_000_000) });
 
