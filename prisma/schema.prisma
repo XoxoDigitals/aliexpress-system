@@ -98,6 +98,10 @@ model Order {
   processedBy   User?     @relation("OrderProcessor", fields: [processedById], references: [id], onDelete: SetNull)
   processedAt   DateTime?
 
+  // Boxes marked expired and not replaced yet, and whether the order was processed again after an expiry.
+  expiredBoxes Int     @default(0)
+  reprocessed  Boolean @default(false)
+
   // Tracking / completion
   trackingNumber String?
   carrier        String?

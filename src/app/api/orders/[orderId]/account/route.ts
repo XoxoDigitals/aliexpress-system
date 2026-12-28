@@ -3,20 +3,30 @@ import { ok, handle, parseJson } from "@/lib/api";
 import { httpError, requireUser } from "@/lib/session";
 import { accountNameSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
-import { lockOrder, orderInclude, serializeOrder, syncOrderSummary } from "@/lib/orders";
+import { lockOrder, orderInclude, orderScope, serializeOrder, syncOrderSummary } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
-/** Admin only: corrects the account name of one box. */
+/** Corrects the account name of one box. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId: string }> }) => {
-  const user = await requireUser("ADMIN");
+  const user = await requireUser("TEAM", "ADMIN");
   const { orderId } = await ctx.params;
   const { boxId, accountName } = accountNameSchema.parse(await parseJson(req));
 
   const { order, before } = await prisma.$transaction(async (tx) => {
     await lockOrder(tx, orderId);
     const box = await tx.orderBox.findFirst({
-      where: { id: boxId, orderId, order: { status: { in: ["PROCESSING", "COMPLETED"] } } },
+      where: {
+        id: boxId,
+        orderId,
+        order: {
+          AND: [
+            { status: { in: ["PROCESSING", "COMPLETED"] } },
+            user.role === "TEAM" ? { archived: false } : {},
+            orderScope(user),
+          ],
+        },
+      },
       select: { accountName: true },
     });
     if (!box) throw httpError(409, "The account name of this order can't be changed now");

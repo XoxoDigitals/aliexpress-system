@@ -44,6 +44,11 @@ export const GET = handle(async (req: Request) => {
     if (assignee === "UNASSIGNED") and.push({ assignedToId: null });
     else if (assignee) and.push({ assignedToId: assignee });
   }
+  const flag = p.get("flag");
+  if (flag && user.role !== "CLIENT") {
+    if (flag !== "EXPIRED" && flag !== "REPROCESSED") return fail("Invalid flag");
+    and.push(flag === "EXPIRED" ? { expiredBoxes: { gt: 0 } } : { expiredBoxes: 0, reprocessed: true });
+  }
   const from = parseDate(p.get("from"));
   const to = parseDate(p.get("to"), true);
   if (from || to) and.push({ createdAt: { gte: from, lte: to } });

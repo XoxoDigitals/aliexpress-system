@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button, Field, Input } from "./ui";
 
-/** Admin only: corrects the account name of one box. */
+/** Corrects the account name of one box. */
 export function AccountNameForm({ accountName, busy, onSubmit, onCancel }: {
   accountName: string;
   busy: boolean;

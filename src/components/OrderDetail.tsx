@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, fmtDateTime, fmtMoney, PAYMENT_LABELS } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Select } from "./ui";
@@ -84,6 +85,7 @@ function CardInfo({ orderId, hasCard, canReveal }: { orderId: string; hasCard: b
 
 export function OrderDetail({ orderId }: { orderId: string }) {
   const { role, team } = useApp();
+  const router = useRouter();
   const [order, setOrder] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -115,6 +117,27 @@ export function OrderDetail({ orderId }: { orderId: string }) {
       await load(); // Also after a failure, which can mean someone else changed the order.
       setBusy(false);
     }
+  }
+
+  async function expire(boxIds: string[], what: string) {
+    if (!order) return;
+    const reset = boxIds.length === order.boxes.length;
+    const effect = reset ? "The order goes back to New and unassigned." : "The other boxes stay as they are.";
+    if (!window.confirm(`Mark ${what} as expired? Its account name, price and tracking are removed. ${effect}`)) return;
+    if (reset && role === "TEAM") {
+      // The order leaves this member's list, so there is nothing to reload here.
+      setBusy(true);
+      setError(null);
+      try {
+        await api(`/api/orders/${orderId}/expire`, { body: { boxIds } });
+        router.push("/orders");
+      } catch (e) {
+        setError((e as Error).message);
+        setBusy(false);
+      }
+      return;
+    }
+    await act("expire", { boxIds });
   }
 
   async function reassign(teamMemberId: string) {
@@ -153,12 +176,12 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const canEdit = role !== "TEAM" && isNew;
   const canCancel = canEdit || (role === "ADMIN" && order.status === "PROCESSING");
   const canChangeRate = role === "ADMIN" && order.status !== "CANCELLED" && order.paymentStatus !== "PAID";
-  const canChangePrice =
+  const canEditBoxes =
     order.boxes.length > 0 &&
     (order.status === "PROCESSING" || order.status === "COMPLETED") &&
     (role === "ADMIN" || (role === "TEAM" && !order.archived));
-  const canRename = role === "ADMIN" && (order.status === "PROCESSING" || order.status === "COMPLETED");
   const canWork = role === "TEAM" || role === "ADMIN";
+  const canExpire = canWork && order.status === "PROCESSING" && order.boxes.length > 0;
   const safeLink = /^https?:\/\//i.test(order.productUrl);
 
   return (
@@ -182,9 +205,15 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           </>
         )}
         <Badge status={order.status} />
+        {order.flag && <Badge status={order.flag} />}
         {order.paymentStatus && <Badge status={order.paymentStatus}>{PAYMENT_LABELS[order.paymentStatus]}</Badge>}
         <div className="ml-auto flex gap-2">
           {canEdit && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setEditing(true)}>Edit order</Button>}
+          {canExpire && (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void expire(order.boxes.map((b) => b.id), "the whole order")}>
+              Mark order expired
+            </Button>
+          )}
           {canCancel && (
             <Button variant="secondary" size="sm" disabled={busy} onClick={() => { if (window.confirm("Cancel this order?")) void act("cancel", {}); }}>
               Cancel order
@@ -201,6 +230,12 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             <Card className="border-amber-200">
               <CardHeader><h2 className="font-semibold text-slate-900">Mark as Processing</h2></CardHeader>
               <CardBody>
+                {order.flag === "EXPIRED" && !order.hasCard && (
+                  <p className="mb-3 text-sm text-slate-600">
+                    This order expired and its card info was deleted when it was first processed.{" "}
+                    {role === "ADMIN" ? "To add it again, use Edit order." : "If you need it, ask an admin to add it again."}
+                  </p>
+                )}
                 {role === "ADMIN" && !order.assignedTo ? (
                   <p className="text-sm text-slate-600">Choose a team member under Assigned to first.</p>
                 ) : (
@@ -226,7 +261,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             </Card>
           )}
 
-          {canChangePrice && changingPrice && (
+          {canEditBoxes && changingPrice && (
             <Card>
               <CardHeader><h2 className="font-semibold text-slate-900">Change processing price</h2></CardHeader>
               <CardBody>
@@ -283,7 +318,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 {order.boxes.map((b, i) => (
                   <div key={b.id} className={order.boxes.length > 1 ? "space-y-2 rounded-xl border border-slate-200 p-3" : "space-y-3"}>
                     {order.boxes.length > 1 && <p className="text-xs font-semibold text-slate-700">Box {i + 1}</p>}
-                    {canRename && renamingBox === b.id ? (
+                    {canEditBoxes && renamingBox === b.id ? (
                       <AccountNameForm
                         accountName={b.accountName}
                         busy={busy}
@@ -293,8 +328,13 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                     ) : (
                       <>
                         <Info label="Account name">{b.accountName}</Info>
-                        {canRename && (
-                          <Button type="button" variant="secondary" size="sm" onClick={() => setRenamingBox(b.id)}>Change name</Button>
+                        {canEditBoxes && (
+                          <div className="flex flex-wrap gap-2">
+                            <Button type="button" variant="secondary" size="sm" onClick={() => setRenamingBox(b.id)}>Change name</Button>
+                            {canExpire && order.boxes.length > 1 && (
+                              <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void expire([b.id], `box ${i + 1} (${b.accountName})`)}>Mark expired</Button>
+                            )}
+                          </div>
                         )}
                       </>
                     )}
@@ -315,7 +355,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                   <Button type="button" variant="secondary" size="sm" onClick={() => setChangingRate(true)}>Change rate</Button>
                 ))}
                 {order.purchasePrice !== undefined && <Info label={order.boxes.length > 1 ? "Total processing price" : "Processing price"}>{fmtMoney(order.purchasePrice)}</Info>}
-                {canChangePrice && !changingPrice && (
+                {canEditBoxes && !changingPrice && (
                   <Button type="button" variant="secondary" size="sm" onClick={() => setChangingPrice(true)}>Change processing price</Button>
                 )}
                 {role !== "TEAM" && order.paidAt && <Info label="Paid">{fmtDateTime(order.paidAt)}</Info>}

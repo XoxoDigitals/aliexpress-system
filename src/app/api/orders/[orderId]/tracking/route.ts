@@ -41,7 +41,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
     if (completed) {
       await tx.order.update({
         where: { id: orderId },
-        data: { status: "COMPLETED", paymentStatus: "PENDING", completedById: user.id, completedAt: new Date() },
+        data: { status: "COMPLETED", expiredBoxes: 0, paymentStatus: "PENDING", completedById: user.id, completedAt: new Date() },
       });
     }
     await tx.orderEvent.create({

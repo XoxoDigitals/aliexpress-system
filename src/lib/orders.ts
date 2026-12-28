@@ -52,7 +52,8 @@ export function serializeOrder(o: OrderRow, role: CurrentUser["role"]) {
   const purchasePrice = o.purchasePrice === null ? null : toNumber(o.purchasePrice);
   const boxes = o.boxes.map((b) => ({ id: b.id, accountName: b.accountName, trackingNumber: b.trackingNumber, carrier: b.carrier }));
   const pricedBoxes = o.boxes.map((b, i) => ({ ...boxes[i], price: toNumber(b.price) }));
-  if (role === "TEAM") return { ...base, client, boxes };
+  const flag = o.expiredBoxes > 0 ? "EXPIRED" : o.reprocessed ? "REPROCESSED" : null; // Never sent to clients.
+  if (role === "TEAM") return { ...base, client, boxes, flag };
   const billing = {
     paymentStatus: o.paymentStatus,
     rate: toNumber(o.rate),
@@ -68,6 +69,7 @@ export function serializeOrder(o: OrderRow, role: CurrentUser["role"]) {
     ...base,
     ...billing,
     client,
+    flag,
     assignedTo: o.assignedTo,
     processedBy: o.processedBy,
     completedBy: o.completedBy,
@@ -104,7 +106,7 @@ export async function syncOrderSummary(tx: Prisma.TransactionClient, orderId: st
       accountName: join(boxes.map((b) => b.accountName)),
       trackingNumber: join(boxes.map((b) => b.trackingNumber)),
       carrier: join(boxes.map((b) => b.carrier)),
-      purchasePrice: boxes.reduce((s, b) => s.plus(b.price.toString()), new Decimal(0)).toFixed(2),
+      purchasePrice: boxes.length ? boxes.reduce((s, b) => s.plus(b.price.toString()), new Decimal(0)).toFixed(2) : null,
     },
   });
   return boxes;

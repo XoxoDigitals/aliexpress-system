@@ -88,6 +88,8 @@ export const priceSchema = z.object({
 
 export const accountNameSchema = z.object({ boxId: z.string().min(1), accountName });
 
+export const expireSchema = z.object({ boxIds: z.array(z.string().min(1)).min(1).max(MAX_QUANTITY) });
+
 export const rateSchema = z.object({ rate: z.coerce.number().finite().min(0.01, "Enter a rate greater than 0").max(10_000_000) });
 
 export const trackingSchema = z.object({

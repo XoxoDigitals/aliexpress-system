@@ -17,7 +17,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
     await lockOrder(tx, orderId);
     const current = await tx.order.findFirst({
       where: { AND: [{ id: orderId, status: "NEW", archived: false, assignedToId: { not: null } }, orderScope(user)] },
-      select: { quantity: true, updatedAt: true },
+      select: { quantity: true, updatedAt: true, expiredBoxes: true, reprocessed: true },
     });
     if (!current) throw httpError(409, "Order must be new and assigned before processing");
     if (current.updatedAt.toISOString() !== updatedAt) {
@@ -30,6 +30,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
         status: "PROCESSING",
         processedById: user.id,
         processedAt: new Date(),
+        expiredBoxes: 0,
+        reprocessed: current.reprocessed || current.expiredBoxes > 0,
         cardInfoEnc: null, // Destroyed in the same transaction that starts processing.
         boxes: { create: boxes.map((b, i) => ({ position: i + 1, accountName: b.accountName, price: b.price })) },
       },

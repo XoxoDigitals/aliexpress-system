@@ -19,6 +19,7 @@ export interface OrderRow {
   id: string;
   orderNumber: string;
   status: string;
+  flag?: "EXPIRED" | "REPROCESSED" | null; // admin and team only
   paymentStatus?: string;
   clientReference: string | null;
   customerName: string;
@@ -33,14 +34,16 @@ export interface OrderRow {
   assignedTo?: { id: string; name: string } | null;
 }
 
-const NO_FILTERS = { q: "", status: "", paymentStatus: "", assignedToId: "", from: "", to: "" };
+const NO_FILTERS = { q: "", status: "", paymentStatus: "", assignedToId: "", flag: "", from: "", to: "" };
 const PAGE_SIZE = 25;
 const QUICK_VIEWS = [
-  { label: "All open", status: "", paymentStatus: "", assignedToId: "", roles: ["ADMIN", "CLIENT", "TEAM"] },
-  { label: "Unassigned", status: "", paymentStatus: "", assignedToId: "UNASSIGNED", roles: ["ADMIN"] },
-  { label: "Unprocessed", status: "NEW", paymentStatus: "", assignedToId: "", roles: ["ADMIN", "CLIENT", "TEAM"] },
-  { label: "Processing", status: "PROCESSING", paymentStatus: "", assignedToId: "", roles: ["ADMIN", "CLIENT", "TEAM"] },
-  { label: "Payment pending", status: "", paymentStatus: "PENDING", assignedToId: "", roles: ["ADMIN", "CLIENT"] },
+  { label: "All open", status: "", paymentStatus: "", assignedToId: "", flag: "", roles: ["ADMIN", "CLIENT", "TEAM"] },
+  { label: "Unassigned", status: "", paymentStatus: "", assignedToId: "UNASSIGNED", flag: "", roles: ["ADMIN"] },
+  { label: "Unprocessed", status: "NEW", paymentStatus: "", assignedToId: "", flag: "", roles: ["ADMIN", "CLIENT", "TEAM"] },
+  { label: "Processing", status: "PROCESSING", paymentStatus: "", assignedToId: "", flag: "", roles: ["ADMIN", "CLIENT", "TEAM"] },
+  { label: "Expired", status: "", paymentStatus: "", assignedToId: "", flag: "EXPIRED", roles: ["ADMIN", "TEAM"] },
+  { label: "Reprocessed", status: "", paymentStatus: "", assignedToId: "", flag: "REPROCESSED", roles: ["ADMIN", "TEAM"] },
+  { label: "Payment pending", status: "", paymentStatus: "PENDING", assignedToId: "", flag: "", roles: ["ADMIN", "CLIENT"] },
 ];
 
 export function OrdersClient({ archived }: { archived: boolean }) {
@@ -136,14 +139,14 @@ export function OrdersClient({ archived }: { archived: boolean }) {
       {!archived && (
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Quick order views">
           {QUICK_VIEWS.filter((v) => v.roles.includes(role)).map((v) => {
-            const active = filters.status === v.status && filters.paymentStatus === v.paymentStatus && filters.assignedToId === v.assignedToId;
+            const active = filters.status === v.status && filters.paymentStatus === v.paymentStatus && filters.assignedToId === v.assignedToId && filters.flag === v.flag;
             return (
               <button
                 key={v.label}
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  setFilters((f) => ({ ...f, status: v.status, paymentStatus: v.paymentStatus, assignedToId: v.assignedToId }));
+                  setFilters((f) => ({ ...f, status: v.status, paymentStatus: v.paymentStatus, assignedToId: v.assignedToId, flag: v.flag }));
                   setPage(1);
                 }}
                 className={
@@ -250,7 +253,12 @@ export function OrdersClient({ archived }: { archived: boolean }) {
                   <td className="px-4 py-3">{o.customerName}</td>
                   <td className="max-w-[180px] truncate px-4 py-3" title={o.variantName}>{o.variantName}</td>
                   <td className="px-4 py-3 tabular-nums">{o.quantity}</td>
-                  <td className="px-4 py-3"><Badge status={o.status} /></td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <Badge status={o.status} />
+                      {o.flag && <Badge status={o.flag} />}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">{o.accountName || "—"}</td>
                   <td className="px-4 py-3">
                     <TrackingLinks boxes={o.boxes} />

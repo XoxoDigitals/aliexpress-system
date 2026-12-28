@@ -73,7 +73,8 @@ export const STATUS_COLORS: Record<string, string> = {
   IN_TRANSIT: "bg-blue-50 text-blue-700 ring-blue-600/20",
   OUT_FOR_DELIVERY: "bg-indigo-50 text-indigo-700 ring-indigo-600/20",
   EXCEPTION: "bg-rose-50 text-rose-700 ring-rose-600/20",
-  EXPIRED: "bg-slate-100 text-slate-600 ring-slate-500/15",
+  EXPIRED: "bg-rose-50 text-rose-700 ring-rose-600/20",
+  REPROCESSED: "bg-purple-50 text-purple-700 ring-purple-600/20",
   UNKNOWN: "bg-slate-100 text-slate-500 ring-slate-500/15",
 };
 
@@ -95,6 +96,7 @@ export const STATUS_DOT_COLORS: Record<string, string> = {
   IN_TRANSIT: "bg-blue-500",
   OUT_FOR_DELIVERY: "bg-indigo-500",
   EXCEPTION: "bg-rose-500",
-  EXPIRED: "bg-slate-400",
+  EXPIRED: "bg-rose-500",
+  REPROCESSED: "bg-purple-500",
   UNKNOWN: "bg-slate-400",
 };

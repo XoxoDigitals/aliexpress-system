@@ -17,12 +17,15 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ orderId
     await lockOrder(tx, orderId);
     const current = await tx.order.findFirst({
       where: { AND: [{ id: orderId, status: "PROCESSING", archived: false }, orderScope(user)] },
-      select: { quantity: true, boxes: { select: { position: true } } },
+      select: { quantity: true, expiredBoxes: true, boxes: { select: { position: true } } },
     });
     if (!current) throw httpError(409, "Boxes can only be added while the order is processing");
     if (current.boxes.length >= current.quantity) throw httpError(409, "This order already has a box for every unit");
     const position = Math.max(0, ...current.boxes.map((b) => b.position)) + 1;
     await tx.orderBox.create({ data: { orderId, position, accountName, price } });
+    if (current.expiredBoxes > 0) {
+      await tx.order.update({ where: { id: orderId }, data: { expiredBoxes: { decrement: 1 }, reprocessed: true } });
+    }
     await syncOrderSummary(tx, orderId);
     await tx.orderEvent.create({
       data: { orderId, actorId: user.id, type: "BOX_ADDED", message: `Box added with account ${accountName}` },
