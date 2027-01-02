@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, fmtMoney } from "@/lib/utils";
+import { QuantityRatesField, type RateDraft } from "./QuantityRatesField";
 import { Badge, Button, Card, ErrorNote, Field, Input, Modal, Select } from "./ui";
 
 interface UserRow {
@@ -11,11 +12,12 @@ interface UserRow {
   role: "ADMIN" | "CLIENT" | "TEAM";
   active: boolean;
   ratePerOrder: number | null;
+  quantityRates: { minQuantity: number; rate: number }[];
   creditBalance: number;
   showPurchasePrice: boolean;
 }
-type Draft = { id?: string; name: string; email: string; password: string; role: UserRow["role"]; ratePerOrder: string; showPurchasePrice: boolean; active: boolean };
-const BLANK: Draft = { name: "", email: "", password: "", role: "CLIENT", ratePerOrder: "", showPurchasePrice: false, active: true };
+type Draft = { id?: string; name: string; email: string; password: string; role: UserRow["role"]; ratePerOrder: string; quantityRates: RateDraft[]; showPurchasePrice: boolean; active: boolean };
+const BLANK: Draft = { name: "", email: "", password: "", role: "CLIENT", ratePerOrder: "", quantityRates: [], showPurchasePrice: false, active: true };
 
 export function UsersClient({ currentUserId }: { currentUserId: string }) {
   const router = useRouter();
@@ -48,12 +50,12 @@ export function UsersClient({ currentUserId }: { currentUserId: string }) {
             email: draft.email,
             password: draft.password,
             active: draft.active,
-            ...(draft.role === "CLIENT" ? { ratePerOrder: draft.ratePerOrder, showPurchasePrice: draft.showPurchasePrice } : {}),
+            ...(draft.role === "CLIENT" ? { ratePerOrder: draft.ratePerOrder, quantityRates: draft.quantityRates, showPurchasePrice: draft.showPurchasePrice } : {}),
           },
         });
       } else {
         await api("/api/users", {
-          body: { name: draft.name, email: draft.email, password: draft.password, role: draft.role, ...(draft.role === "CLIENT" ? { ratePerOrder: draft.ratePerOrder, showPurchasePrice: draft.showPurchasePrice } : {}) },
+          body: { name: draft.name, email: draft.email, password: draft.password, role: draft.role, ...(draft.role === "CLIENT" ? { ratePerOrder: draft.ratePerOrder, quantityRates: draft.quantityRates, showPurchasePrice: draft.showPurchasePrice } : {}) },
         });
       }
       setDraft(null);
@@ -71,7 +73,7 @@ export function UsersClient({ currentUserId }: { currentUserId: string }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Clients &amp; Team</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Clients &amp; Team</h1>
         <div className="flex gap-2">
           <Select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="!w-36">
             <option value="">All roles</option>
@@ -85,28 +87,30 @@ export function UsersClient({ currentUserId }: { currentUserId: string }) {
       {!draft && <ErrorNote message={error} />}
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-slate-900/5 text-xs text-slate-600 [&_th]:font-medium">
             <tr>
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Email</th>
               <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3 text-right">Rate / order</th>
+              <th className="px-4 py-3 text-right">Rate / unit</th>
               <th className="px-4 py-3 text-right">Credit</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-900/5">
             {shown.map((u) => (
               <tr key={u.id}>
                 <td className="px-4 py-3 font-medium text-slate-900">{u.name}</td>
                 <td className="px-4 py-3">{u.email}</td>
                 <td className="px-4 py-3 capitalize">{u.role.toLowerCase()}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{u.role === "CLIENT" ? fmtMoney(u.ratePerOrder) : "—"}</td>
+                <td className="px-4 py-3 text-right tabular-nums">{u.role === "CLIENT" ? fmtMoney(u.ratePerOrder) : "—"}
+                  {u.quantityRates.map((r) => <span key={r.minQuantity} className="block text-xs text-slate-600">{r.minQuantity}+ units: {fmtMoney(r.rate)}</span>)}
+                </td>
                 <td className="px-4 py-3 text-right tabular-nums">{u.role === "CLIENT" ? fmtMoney(u.creditBalance) : "—"}</td>
                 <td className="px-4 py-3"><Badge status={u.active ? "ACTIVE" : "ARCHIVED"}>{u.active ? "Active" : "Inactive"}</Badge></td>
                 <td className="px-4 py-3 text-right">
-                  <Button variant="secondary" size="sm" onClick={() => { setError(null); setDraft({ id: u.id, name: u.name, email: u.email, password: "", role: u.role, ratePerOrder: u.ratePerOrder?.toString() ?? "", showPurchasePrice: u.showPurchasePrice, active: u.active }); }}>
+                  <Button variant="secondary" size="sm" onClick={() => { setError(null); setDraft({ id: u.id, name: u.name, email: u.email, password: "", role: u.role, ratePerOrder: u.ratePerOrder?.toString() ?? "", quantityRates: u.quantityRates.map((r) => ({ minQuantity: String(r.minQuantity), rate: String(r.rate) })), showPurchasePrice: u.showPurchasePrice, active: u.active }); }}>
                     Edit
                   </Button>
                 </td>
@@ -138,6 +142,7 @@ export function UsersClient({ currentUserId }: { currentUserId: string }) {
                 <Input type="number" min="0.01" step="0.01" value={draft.ratePerOrder} onChange={(e) => setDraft({ ...draft, ratePerOrder: e.target.value })} required />
               </Field>
             )}
+            {draft.role === "CLIENT" && <QuantityRatesField rates={draft.quantityRates} onChange={(quantityRates) => setDraft({ ...draft, quantityRates })} />}
             {draft.role === "CLIENT" && (
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={draft.showPurchasePrice} onChange={(e) => setDraft({ ...draft, showPurchasePrice: e.target.checked })} />

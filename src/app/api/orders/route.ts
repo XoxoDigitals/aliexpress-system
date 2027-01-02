@@ -5,18 +5,16 @@ import { requireUser } from "@/lib/session";
 import { orderCreateSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { customerNameFrom, genOrderNumber, orderInclude, orderScope, serializeOrder } from "@/lib/orders";
+import { orderCharge, readQuantityRates } from "@/lib/rates";
 import { encryptForOrder } from "@/lib/secure";
+import { dayDate, isDayKey } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 const STATUSES: OrderStatus[] = ["NEW", "PROCESSING", "COMPLETED", "CANCELLED"];
 const PAYMENTS: PaymentStatus[] = ["NOT_DUE", "PENDING", "PAID"];
 
-function parseDate(value: string | null, endOfDay = false): Date | undefined {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
-  const d = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`);
-  return Number.isNaN(d.getTime()) ? undefined : d;
-}
+const parseDate = (value: string | null): Date | undefined => (value && isDayKey(value) ? dayDate(value) : undefined);
 
 export const GET = handle(async (req: Request) => {
   const user = await requireUser();
@@ -50,8 +48,8 @@ export const GET = handle(async (req: Request) => {
     and.push(flag === "EXPIRED" ? { expiredBoxes: { gt: 0 } } : { expiredBoxes: 0, reprocessed: true });
   }
   const from = parseDate(p.get("from"));
-  const to = parseDate(p.get("to"), true);
-  if (from || to) and.push({ createdAt: { gte: from, lte: to } });
+  const to = parseDate(p.get("to"));
+  if (from || to) and.push({ orderDate: { gte: from, lte: to } });
 
   const q = p.get("q")?.trim();
   if (q) {
@@ -84,7 +82,7 @@ export const GET = handle(async (req: Request) => {
 
 export const POST = handle(async (req: Request) => {
   const user = await requireUser("ADMIN", "CLIENT");
-  const { clientId: requestedClient, assignedToId, cardInfo, orderNumber: requestedNumber, ...body } = orderCreateSchema.parse(
+  const { clientId: requestedClient, assignedToId, cardInfo, orderNumber: requestedNumber, orderDate, ...body } = orderCreateSchema.parse(
     await parseJson(req)
   );
 
@@ -92,7 +90,7 @@ export const POST = handle(async (req: Request) => {
   if (!clientId) return fail("Select a client", 422);
   const client = await prisma.user.findFirst({
     where: { id: clientId, role: "CLIENT", active: true },
-    select: { id: true, ratePerOrder: true },
+    select: { id: true, ratePerOrder: true, quantityRates: true },
   });
   if (!client) return fail("Client not found", 404);
   if (!client.ratePerOrder || client.ratePerOrder.lte(0)) return fail("This client has no rate set", 409);
@@ -116,12 +114,13 @@ export const POST = handle(async (req: Request) => {
     data: {
       ...body,
       orderNumber,
+      orderDate: dayDate(orderDate),
       customerName: customerNameFrom(body.customerDetails),
       cardInfoEnc: cardInfo ? encryptForOrder(cardInfo, orderNumber) : null,
       clientId: client.id,
       createdById: user.id,
       assignedToId: assignee,
-      rate: client.ratePerOrder.mul(body.quantity),
+      rate: orderCharge(client.ratePerOrder.toString(), readQuantityRates(client.quantityRates), body.quantity).toFixed(2),
       events: {
         create: [
           { actorId: user.id, type: "CREATED", message: "Order created" },

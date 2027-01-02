@@ -8,7 +8,7 @@
 
 html,
 body {
-  background-color: #f8fafc;
+  background-color: #f2f4f7;
   color: #0f172a;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
@@ -38,4 +38,23 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+/* Frosted glass surfaces, shared by every page */
+@layer components {
+  .glass {
+    background-color: rgba(255, 255, 255, 0.82);
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
+    -webkit-backdrop-filter: blur(26px) saturate(170%);
+    backdrop-filter: blur(26px) saturate(170%);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass {
+      background: #ffffff;
+      border-color: #e2e8f0;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
 }

@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api, fmtDateTime, fmtMoney, PAYMENT_LABELS } from "@/lib/utils";
+import { api, fmtDateTime, fmtMoney, fmtUsd, PAYMENT_LABELS } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNote, Field, Input, Select } from "./ui";
 import { useApp } from "./AppContext";
 import { OrderForm } from "./OrderForm";
-import { AddBoxForm, PriceForm, ProcessForm, TrackingForm } from "./OrderBoxForms";
+import { AddBoxForm, EditTrackingForm, PriceForm, ProcessForm, TrackingForm } from "./OrderBoxForms";
 import { AccountNameForm } from "./AccountNameForm";
+import { OrderDateField } from "./OrderDateField";
 import { RateForm } from "./RateForm";
 import { TrackingLinks } from "./TrackingLinks";
 import type { OrderRow } from "./OrdersClient";
@@ -27,7 +28,7 @@ interface Detail extends OrderRow {
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs font-medium text-slate-500">{label}</dt>
+      <dt className="text-xs font-medium text-slate-600">{label}</dt>
       <dd className="mt-0.5 break-words text-sm text-slate-900">{children || "—"}</dd>
     </div>
   );
@@ -62,13 +63,13 @@ function CardInfo({ orderId, hasCard, canReveal }: { orderId: string; hasCard: b
     setTimeout(() => setCopied(false), 1500);
   }
 
-  if (!hasCard) return <p className="text-sm text-slate-500">Not available</p>;
+  if (!hasCard) return <p className="text-sm text-slate-600">Not available</p>;
   return (
     <div className="space-y-2">
       {value === null ? (
         <p className="text-sm tracking-widest text-slate-700" aria-label="Card info hidden">••••••••••••</p>
       ) : (
-        <p className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-2 font-mono text-sm text-slate-900">{value}</p>
+        <p className="whitespace-pre-wrap break-words rounded-xl bg-slate-900/5 p-2 font-mono text-sm text-slate-900">{value}</p>
       )}
       {canReveal && (
         <div className="flex gap-2">
@@ -92,6 +93,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const [editing, setEditing] = useState(false);
   const [changingPrice, setChangingPrice] = useState(false);
   const [changingRate, setChangingRate] = useState(false);
+  const [trackingBox, setTrackingBox] = useState<string | null>(null);
   const [renamingBox, setRenamingBox] = useState<string | null>(null);
   const [idDraft, setIdDraft] = useState<string | null>(null);
 
@@ -104,11 +106,11 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   }, [orderId]);
   useEffect(() => void load(), [load]);
 
-  async function act(path: string, body: unknown) {
+  async function act(path: string, body: unknown, method: "POST" | "PATCH" = "POST") {
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/orders/${orderId}/${path}`, { body });
+      await api(`/api/orders/${orderId}/${path}`, { method, body });
       return true;
     } catch (e) {
       setError((e as Error).message);
@@ -153,22 +155,27 @@ export function OrderDetail({ orderId }: { orderId: string }) {
     }
   }
 
-  async function saveOrderId(e: React.FormEvent) {
-    e.preventDefault();
+  async function patch(body: unknown) {
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/orders/${orderId}`, { method: "PATCH", body: { orderNumber: idDraft } });
-      setIdDraft(null);
+      await api(`/api/orders/${orderId}`, { method: "PATCH", body });
       await load();
+      return true;
     } catch (err) {
       setError((err as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  if (!order) return error ? <ErrorNote message={error} /> : <p className="text-sm text-slate-500">Loading…</p>;
+  async function saveOrderId(e: React.FormEvent) {
+    e.preventDefault();
+    if (await patch({ orderNumber: idDraft })) setIdDraft(null);
+  }
+
+  if (!order) return error ? <ErrorNote message={error} /> : <p className="text-sm text-slate-600">Loading…</p>;
   const canReassign = role === "ADMIN" && (order.status === "NEW" || order.status === "PROCESSING");
   const currentMissing = order.assignedTo && !team.some((t) => t.id === order.assignedTo?.id);
 
@@ -198,7 +205,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           </form>
         ) : (
           <>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{order.orderNumber}</h1>
+            <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{order.orderNumber}</h1>
             {role === "ADMIN" && !isNew && (
               <Button variant="ghost" size="sm" onClick={() => { setError(null); setIdDraft(order.orderNumber); }}>Edit ID</Button>
             )}
@@ -228,7 +235,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
         <div className="space-y-5 lg:col-span-2">
           {canWork && order.status === "NEW" && (
             <Card className="border-amber-200">
-              <CardHeader><h2 className="font-semibold text-slate-900">Mark as Processing</h2></CardHeader>
+              <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Mark as Processing</h2></CardHeader>
               <CardBody>
                 {order.flag === "EXPIRED" && !order.hasCard && (
                   <p className="mb-3 text-sm text-slate-600">
@@ -246,7 +253,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           )}
           {canWork && order.status === "PROCESSING" && (
             <Card className="border-emerald-200">
-              <CardHeader><h2 className="font-semibold text-slate-900">Add tracking</h2></CardHeader>
+              <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Add tracking</h2></CardHeader>
               <CardBody>
                 <TrackingForm boxes={order.boxes} quantity={order.quantity} busy={busy} onSubmit={(boxes, complete) => void act("tracking", { boxes, complete })} />
               </CardBody>
@@ -254,7 +261,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           )}
           {canWork && order.status === "PROCESSING" && order.boxes.length < order.quantity && (
             <Card>
-              <CardHeader><h2 className="font-semibold text-slate-900">Add box {order.boxes.length + 1} of {order.quantity}</h2></CardHeader>
+              <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Add box {order.boxes.length + 1} of {order.quantity}</h2></CardHeader>
               <CardBody>
                 <AddBoxForm key={order.boxes.length} busy={busy} onSubmit={(box) => void act("box", box)} />
               </CardBody>
@@ -263,7 +270,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
 
           {canEditBoxes && changingPrice && (
             <Card>
-              <CardHeader><h2 className="font-semibold text-slate-900">Change processing price</h2></CardHeader>
+              <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Change processing price</h2></CardHeader>
               <CardBody>
                 <PriceForm
                   boxes={order.boxes}
@@ -276,10 +283,11 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           )}
 
           <Card>
-            <CardHeader><h2 className="font-semibold text-slate-900">Order details</h2></CardHeader>
+            <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Order details</h2></CardHeader>
             <CardBody>
               <dl className="grid gap-4 sm:grid-cols-2">
                 {role !== "CLIENT" && <Info label="Client">{order.client?.name}</Info>}
+                <OrderDateField value={order.orderDate} editable={role === "ADMIN" && !isNew} busy={busy} onSave={(orderDate) => patch({ orderDate })} />
                 <Info label="Client reference">{order.clientReference}</Info>
                 <Info label="Customer details"><span className="whitespace-pre-line">{order.customerDetails}</span></Info>
                 <Info label="Product link">
@@ -288,7 +296,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 <Info label="Variant">{order.variantName}</Info>
                 <Info label="Quantity">{order.quantity}</Info>
                 <div>
-                  <dt className="text-xs font-medium text-slate-500">Card info</dt>
+                  <dt className="text-xs font-medium text-slate-600">Card info</dt>
                   <dd className="mt-0.5">
                     <CardInfo key={order.status} orderId={order.id} hasCard={order.hasCard} canReveal={canWork && order.status === "NEW"} />
                   </dd>
@@ -300,7 +308,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
 
         <div className="space-y-5">
           <Card>
-            <CardHeader><h2 className="font-semibold text-slate-900">Fulfilment</h2></CardHeader>
+            <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Fulfilment</h2></CardHeader>
             <CardBody>
               <dl className="space-y-3">
                 {canReassign ? (
@@ -316,7 +324,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 )}
                 {order.boxes.length === 0 && <Info label="Account name">{null}</Info>}
                 {order.boxes.map((b, i) => (
-                  <div key={b.id} className={order.boxes.length > 1 ? "space-y-2 rounded-xl border border-slate-200 p-3" : "space-y-3"}>
+                  <div key={b.id} className={order.boxes.length > 1 ? "space-y-2 rounded-2xl border border-slate-900/10 bg-white/40 p-3" : "space-y-3"}>
                     {order.boxes.length > 1 && <p className="text-xs font-semibold text-slate-700">Box {i + 1}</p>}
                     {canEditBoxes && renamingBox === b.id ? (
                       <AccountNameForm
@@ -338,8 +346,22 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                         )}
                       </>
                     )}
-                    <Info label="Tracking"><TrackingLinks boxes={[b]} showCarrier /></Info>
-                    {order.boxes.length > 1 && b.price !== undefined && <Info label="Processing price">{fmtMoney(b.price)}</Info>}
+                    {canEditBoxes && b.trackingNumber && trackingBox === b.id ? (
+                      <EditTrackingForm
+                        box={b}
+                        busy={busy}
+                        onCancel={() => setTrackingBox(null)}
+                        onSubmit={async (tracking) => { if (await act("tracking", { boxId: b.id, ...tracking }, "PATCH")) setTrackingBox(null); }}
+                      />
+                    ) : (
+                      <>
+                        <Info label="Tracking"><TrackingLinks boxes={[b]} showCarrier /></Info>
+                        {canEditBoxes && b.trackingNumber && (
+                          <Button type="button" variant="secondary" size="sm" onClick={() => setTrackingBox(b.id)}>Edit tracking</Button>
+                        )}
+                      </>
+                    )}
+                    {order.boxes.length > 1 && b.price !== undefined && <Info label="Processing price">{fmtUsd(b.price)}</Info>}
                   </div>
                 ))}
                 {role !== "TEAM" && <Info label={order.quantity > 1 ? `Rate for ${order.quantity} units` : "Rate"}>{fmtMoney(order.rate)}</Info>}
@@ -354,7 +376,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 ) : (
                   <Button type="button" variant="secondary" size="sm" onClick={() => setChangingRate(true)}>Change rate</Button>
                 ))}
-                {order.purchasePrice !== undefined && <Info label={order.boxes.length > 1 ? "Total processing price" : "Processing price"}>{fmtMoney(order.purchasePrice)}</Info>}
+                {order.purchasePrice !== undefined && <Info label={order.boxes.length > 1 ? "Total processing price" : "Processing price"}>{fmtUsd(order.purchasePrice)}</Info>}
                 {canEditBoxes && !changingPrice && (
                   <Button type="button" variant="secondary" size="sm" onClick={() => setChangingPrice(true)}>Change processing price</Button>
                 )}
@@ -363,13 +385,13 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             </CardBody>
           </Card>
           <Card>
-            <CardHeader><h2 className="font-semibold text-slate-900">Timeline</h2></CardHeader>
+            <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Timeline</h2></CardHeader>
             <CardBody>
               <ol className="space-y-3">
                 {order.events.map((ev) => (
                   <li key={ev.id}>
                     <p className="text-sm text-slate-800">{ev.message}</p>
-                    <p className="text-xs text-slate-500">{fmtDateTime(ev.createdAt)}</p>
+                    <p className="text-xs text-slate-600">{fmtDateTime(ev.createdAt)}</p>
                   </li>
                 ))}
               </ol>

@@ -60,7 +60,7 @@ function BoxFields({ accountName, price, required, onChange }: {
   return (
     <div className="grid items-end gap-4 sm:grid-cols-2">
       <Field label={`Account name${mark}`}><Input value={accountName} maxLength={160} onChange={(e) => onChange({ accountName: e.target.value })} required={required} /></Field>
-      <Field label={`Price${mark}`}><Input type="number" min="0" step="0.01" value={price} onChange={(e) => onChange({ price: e.target.value })} required={required} /></Field>
+      <Field label={`Price in USD${mark}`}><Input type="number" min="0" step="0.01" value={price} onChange={(e) => onChange({ price: e.target.value })} required={required} /></Field>
     </div>
   );
 }
@@ -163,7 +163,7 @@ export function PriceForm({ boxes, busy, onSubmit, onCancel }: {
       {boxes.map((b, i) => (
         <div key={b.id} className="max-w-sm">
           <BoxTitle index={i} total={boxes.length} note={b.accountName} />
-          <Field label="New price">
+          <Field label="New price in USD">
             <Input type="number" min="0" step="0.01" value={draft[b.id] ?? saved(b)} onChange={(e) => setDraft((d) => ({ ...d, [b.id]: e.target.value }))} />
           </Field>
         </div>
@@ -171,6 +171,36 @@ export function PriceForm({ boxes, busy, onSubmit, onCancel }: {
       <div className="flex gap-2">
         <Button type="submit" disabled={busy || changed.length === 0}>Save price</Button>
         <Button type="button" variant="secondary" onClick={onCancel}>Close</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Corrects the saved tracking number of one box. */
+export function EditTrackingForm({ box, busy, onSubmit, onCancel }: {
+  box: OrderBox;
+  busy: boolean;
+  onSubmit: (tracking: { trackingNumber: string; carrier: string }) => void;
+  onCancel: () => void;
+}) {
+  const [trackingNumber, setTrackingNumber] = useState(box.trackingNumber ?? "");
+  const [carrier, setCarrier] = useState(box.carrier ?? "");
+  const next = trackingNumber.trim();
+  const same = next === box.trackingNumber && carrier === (box.carrier ?? "");
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit({ trackingNumber: next, carrier }); }}>
+      <Field label="Tracking number">
+        <Input minLength={3} maxLength={120} required autoFocus value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} />
+      </Field>
+      <Field label="Carrier">
+        <Select value={carrier} onChange={(e) => setCarrier(e.target.value)}>
+          <option value="">Not specified</option>
+          {[...new Set([...CARRIERS, ...(box.carrier ? [box.carrier] : [])])].map((c) => <option key={c}>{c}</option>)}
+        </Select>
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={busy || !next || same}>Save</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={onCancel}>Close</Button>
       </div>
     </form>
   );

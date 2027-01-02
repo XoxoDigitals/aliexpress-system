@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { api, MAX_QUANTITY } from "@/lib/utils";
+import { todayKey } from "@/lib/dates";
 import { Button, ErrorNote, Field, Input, Modal, Select, Textarea } from "./ui";
 import { useApp } from "./AppContext";
 import type { OrderRow } from "./OrdersClient";
 
-const EMPTY = { orderNumber: "", clientReference: "", customerDetails: "", productUrl: "", variantName: "", quantity: "1", cardInfo: "" };
+const EMPTY = { orderNumber: "", orderDate: "", clientReference: "", customerDetails: "", productUrl: "", variantName: "", quantity: "1", cardInfo: "" };
 const ADDRESS_EXAMPLE = "Full name\nStreet address\nCity, State ZIP\nCountry\nPhone";
 
 type EditableOrder = OrderRow & { customerDetails: string; productUrl: string; hasCard: boolean };
@@ -17,6 +18,7 @@ export function OrderForm({ order, onClose, onSaved }: { order?: EditableOrder; 
     order
       ? {
           orderNumber: order.orderNumber,
+          orderDate: order.orderDate,
           clientReference: order.clientReference ?? "",
           customerDetails: order.customerDetails,
           productUrl: order.productUrl,
@@ -24,7 +26,7 @@ export function OrderForm({ order, onClose, onSaved }: { order?: EditableOrder; 
           quantity: String(order.quantity),
           cardInfo: "",
         }
-      : EMPTY
+      : { ...EMPTY, orderDate: todayKey() }
   );
   const [clientId, setClientId] = useState(activeClientId);
   const [assignedToId, setAssignedToId] = useState("");
@@ -42,6 +44,7 @@ export function OrderForm({ order, onClose, onSaved }: { order?: EditableOrder; 
         method: order ? "PATCH" : "POST",
         body: {
           orderNumber: form.orderNumber,
+          orderDate: form.orderDate || undefined,
           customerDetails: form.customerDetails,
           productUrl: form.productUrl,
           variantName: form.variantName,
@@ -85,9 +88,14 @@ export function OrderForm({ order, onClose, onSaved }: { order?: EditableOrder; 
           </div>
         )}
         {isAdmin && order && referenceField}
-        <Field label={order ? "Order ID *" : "Order ID"} hint={order ? undefined : "Optional. Leave blank to generate one automatically."}>
-          <Input required={!!order} value={form.orderNumber} maxLength={60} onChange={(e) => set("orderNumber", e.target.value)} placeholder="e.g. 3456789012" />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={order ? "Order ID *" : "Order ID"} hint={order ? undefined : "Optional. Leave blank to generate one automatically."}>
+            <Input required={!!order} value={form.orderNumber} maxLength={60} onChange={(e) => set("orderNumber", e.target.value)} placeholder="e.g. 3456789012" />
+          </Field>
+          <Field label="Order date" hint="The day you received the order. Today is filled in for you.">
+            <Input type="date" max={todayKey()} value={form.orderDate} onChange={(e) => set("orderDate", e.target.value)} />
+          </Field>
+        </div>
         <Field label="Customer details *">
           <Textarea rows={5} required placeholder={ADDRESS_EXAMPLE} value={form.customerDetails} onChange={(e) => set("customerDetails", e.target.value)} />
         </Field>

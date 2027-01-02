@@ -8,6 +8,12 @@ export function fmtMoney(v: number | null | undefined): string {
   return `Rs ${v.toLocaleString("en-PK", { minimumFractionDigits: digits, maximumFractionDigits: 2 })}`;
 }
 
+/** Processing prices are paid in US dollars, while clients are charged in rupees. */
+export function fmtUsd(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  return v.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
 /** Most units allowed on one order. */
 export const MAX_QUANTITY = 50;
 

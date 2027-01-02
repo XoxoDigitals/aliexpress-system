@@ -34,7 +34,7 @@ export function AccountClient() {
 
   return (
     <div className="max-w-md space-y-5">
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">Change password</h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Change password</h1>
       <Card>
         <CardBody>
           <form onSubmit={submit} className="space-y-4">

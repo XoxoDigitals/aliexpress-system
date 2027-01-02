@@ -63,12 +63,12 @@ export function PaymentsClient() {
     }
   }
 
-  if (!data) return error ? <ErrorNote message={error} /> : <p className="text-sm text-slate-500">Loading…</p>;
+  if (!data) return error ? <ErrorNote message={error} /> : <p className="text-sm text-slate-600">Loading…</p>;
   const canSelect = isAdmin && !!activeClientId && mode === "SELECTED";
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">Payments</h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Payments</h1>
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Payment pending" value={fmtMoney(data.pendingTotal)} sub={`${data.pending.length} order(s)`} />
         <Stat label="Account credit" value={fmtMoney(data.credit)} />
@@ -77,7 +77,7 @@ export function PaymentsClient() {
 
       {isAdmin && (
         <Card>
-          <CardHeader><h2 className="font-semibold text-slate-900">Amount in</h2></CardHeader>
+          <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Amount in</h2></CardHeader>
           <CardBody>
             {!activeClientId ? (
               <div className="max-w-sm">
@@ -111,12 +111,12 @@ export function PaymentsClient() {
       )}
 
       <Card className="overflow-x-auto">
-        <CardHeader><h2 className="font-semibold text-slate-900">Pending orders</h2></CardHeader>
+        <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Pending orders</h2></CardHeader>
         {data.pending.length === 0 ? (
           <div className="p-5"><EmptyState title="Nothing pending" /></div>
         ) : (
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-900/5 text-xs text-slate-600 [&_th]:font-medium">
               <tr>
                 {canSelect && <th className="px-4 py-3"><span className="sr-only">Select</span></th>}
                 <th className="px-4 py-3">Order</th>
@@ -126,7 +126,7 @@ export function PaymentsClient() {
                 <th className="px-4 py-3 text-right">Due</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-900/5">
               {data.pending.map((o) => (
                 <tr key={o.id}>
                   {canSelect && (
@@ -152,12 +152,12 @@ export function PaymentsClient() {
       </Card>
 
       <Card className="overflow-x-auto">
-        <CardHeader><h2 className="font-semibold text-slate-900">Payment history</h2></CardHeader>
+        <CardHeader><h2 className="font-semibold tracking-tight text-slate-900">Payment history</h2></CardHeader>
         {data.payments.length === 0 ? (
           <div className="p-5"><EmptyState title="No payments yet" /></div>
         ) : (
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-900/5 text-xs text-slate-600 [&_th]:font-medium">
               <tr>
                 <th className="px-4 py-3">Date</th>
                 {isAdmin && <th className="px-4 py-3">Client</th>}
@@ -167,7 +167,7 @@ export function PaymentsClient() {
                 <th className="px-4 py-3">Note</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-900/5">
               {data.payments.map((p) => (
                 <tr key={p.id}>
                   <td className="px-4 py-3">{fmtDate(p.receivedAt)}</td>

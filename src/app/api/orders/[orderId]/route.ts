@@ -5,7 +5,9 @@ import { httpError, requireUser } from "@/lib/session";
 import { orderUpdateSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { customerNameFrom, lockOrder, orderInclude, orderScope, serializeOrder } from "@/lib/orders";
+import { orderCharge, readQuantityRates } from "@/lib/rates";
 import { decryptForOrder, encryptForOrder } from "@/lib/secure";
+import { dayDate, dayKey, fmtDay } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -31,19 +33,19 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ orderId
 
 /**
  * Clients can edit their own orders, and admins any order, until processing starts.
- * After that only an admin can change the order ID.
+ * After that only an admin can change the order ID and order date.
  */
 export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ orderId: string }> }) => {
   const user = await requireUser("ADMIN", "CLIENT");
   const { orderId } = await ctx.params;
-  const { cardInfo, clientReference, ...body } = orderUpdateSchema.parse(await parseJson(req));
+  const { cardInfo, clientReference, orderDate, ...body } = orderUpdateSchema.parse(await parseJson(req));
 
   const changed = await prisma.$transaction(async (tx) => {
     await lockOrder(tx, orderId);
     const current = await tx.order.findFirst({ where: { AND: [{ id: orderId }, orderScope(user)] } });
     if (!current) throw httpError(404);
 
-    const editsDetails = Object.entries({ ...body, cardInfo, clientReference }).some(([k, v]) => k !== "orderNumber" && v !== undefined);
+    const editsDetails = Object.entries({ ...body, cardInfo, clientReference }).some(([k, v]) => k !== "orderNumber" && k !== "orderDate" && v !== undefined);
     const open = current.status === "NEW" && !current.archived;
     if (!open && (user.role !== "ADMIN" || editsDetails)) {
       throw httpError(409, "Orders can only be edited before processing starts");
@@ -76,6 +78,8 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ orderI
     };
     const changes = (Object.keys(next) as (keyof typeof next)[]).filter((k) => next[k] !== current[k]).map((k) => labels[k]);
     if (cardInfo) changes.push("card info");
+    const oldDate = dayKey(current.orderDate);
+    if (orderDate && orderDate !== oldDate) changes.push(`order date ${fmtDay(oldDate)} to ${fmtDay(orderDate)}`);
     if (changes.length === 0) return null;
 
     // Card info is encrypted against the order ID, so it must be re-encrypted under a new one.
@@ -85,14 +89,25 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ orderI
       cardInfoEnc = encryptForOrder(decryptForOrder(cardInfoEnc, current.orderNumber), orderNumber);
     }
 
+    // A new quantity is charged at the client's rates. But if this order does not follow them, because its
+    // rate was changed by hand or the client's rates changed since, it keeps its own rate per unit.
+    let rate = current.rate.toString();
+    if (next.quantity !== current.quantity) {
+      const client = await tx.user.findUniqueOrThrow({ where: { id: current.clientId }, select: { ratePerOrder: true, quantityRates: true } });
+      const charge = (q: number) => orderCharge(client.ratePerOrder?.toString() ?? 0, readQuantityRates(client.quantityRates), q);
+      rate = charge(current.quantity).equals(rate)
+        ? charge(next.quantity).toFixed(2)
+        : current.rate.div(current.quantity).mul(next.quantity).toFixed(2);
+    }
+
     await tx.order.update({
       where: { id: orderId },
       data: {
         ...next,
+        orderDate: orderDate ? dayDate(orderDate) : undefined,
         customerName: customerNameFrom(next.customerDetails),
         cardInfoEnc,
-        // Keeps the per-unit rate that was locked when the order was created.
-        rate: current.rate.div(current.quantity).mul(next.quantity),
+        rate,
       },
     });
     await tx.orderEvent.create({

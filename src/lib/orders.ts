@@ -2,6 +2,7 @@ import { Decimal } from "decimal.js";
 import type { Prisma } from "@prisma/client";
 import type { CurrentUser } from "./session";
 import { httpError } from "./session";
+import { dayKey } from "./dates";
 
 export const toNumber = (v: unknown): number =>
   v === null || v === undefined ? 0 : new Decimal(v as Decimal.Value).toDecimalPlaces(2).toNumber();
@@ -45,6 +46,7 @@ export function serializeOrder(o: OrderRow, role: CurrentUser["role"]) {
     carrier: o.carrier,
     completedAt: o.completedAt?.toISOString() ?? null,
     archived: o.archived,
+    orderDate: dayKey(o.orderDate),
     createdAt: o.createdAt.toISOString(),
     updatedAt: o.updatedAt.toISOString(),
   };

@@ -8,7 +8,7 @@ import { encryptForOrder } from "../src/lib/secure";
 const prisma = new PrismaClient();
 const DAY = 86_400_000;
 const DEMO_RATE_PKR = 1000; // Charged to the client per order.
-const DEMO_PURCHASE_PRICE_PKR = 700; // Admin-only processing price.
+const DEMO_PURCHASE_PRICE_USD = 3.2; // Admin-only processing price.
 const CLIENTS = [
   ["Northwind Gifts", DEMO_RATE_PKR],
   ["Blue Harbor Home", DEMO_RATE_PKR],
@@ -81,7 +81,7 @@ async function main() {
       ? Array.from({ length: quantity }, (_, b) => ({
           position: b + 1,
           accountName: ACCOUNTS[(i + b) % ACCOUNTS.length],
-          price: DEMO_PURCHASE_PRICE_PKR,
+          price: DEMO_PURCHASE_PRICE_USD,
           trackingNumber: status === "COMPLETED" ? `DEMO${100000000 + i * 7919 + b}` : null,
           carrier: status === "COMPLETED" ? pick(CARRIERS) : null,
         }))
@@ -106,7 +106,7 @@ async function main() {
         rate: client.ratePerOrder!.mul(quantity),
         boxes: { create: boxes },
         accountName: join(boxes.map((b) => b.accountName)),
-        purchasePrice: worked ? DEMO_PURCHASE_PRICE_PKR * quantity : null,
+        purchasePrice: worked ? DEMO_PURCHASE_PRICE_USD * quantity : null,
         processedById: worked ? assignee?.id : null,
         processedAt,
         trackingNumber: join(boxes.map((b) => b.trackingNumber)),
@@ -116,6 +116,7 @@ async function main() {
         archived: status === "CANCELLED",
         archivedAt: status === "CANCELLED" ? createdAt : null,
         createdAt,
+        orderDate: createdAt,
         events: {
           create: [
             { actorId: client.id, type: "CREATED", message: "Order created", createdAt },

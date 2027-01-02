@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_QUANTITY } from "./utils";
+import { addDays, isDayKey, todayKey } from "./dates";
 
 const money = z.coerce.number().finite().min(0).max(1_000_000);
 // Coercion alone would turn a blank price into 0.
@@ -35,6 +36,13 @@ const orderNumber = z
 
 const quantity = z.coerce.number().int("Use a whole number").min(1, "At least 1").max(MAX_QUANTITY);
 
+// One day of slack, because a client east of Pakistan can already be on the next day.
+const orderDate = z
+  .string()
+  .refine(isDayKey, "Enter a valid order date")
+  .refine((v) => v >= "2020-01-01", "The order date is too old")
+  .refine((v) => v <= addDays(todayKey(), 1), "The order date can't be in the future");
+
 const customerDetails = z.string().trim().min(1, "Paste the customer details").max(1000);
 const variantName = z.string().trim().min(1, "Required").max(200);
 
@@ -46,6 +54,11 @@ export const orderCreateSchema = z.object({
     .transform((v) => v || null), // generated when blank
   clientId: z.string().optional(), // required for admin, ignored for clients
   assignedToId: z.string().optional().nullable(), // admin only
+  orderDate: z
+    .union([z.literal(""), orderDate])
+    .optional()
+    .nullable()
+    .transform((v) => v || todayKey()),
   clientReference: optionalText(120),
   customerDetails,
   productUrl: httpUrl,
@@ -57,6 +70,7 @@ export const orderCreateSchema = z.object({
 // Fields left out are not changed. A blank cardInfo keeps the saved one.
 export const orderUpdateSchema = z.object({
   orderNumber: orderNumber.optional(),
+  orderDate: orderDate.optional(),
   clientReference: z.string().trim().max(120).optional(), // admin only
   customerDetails: customerDetails.optional(),
   productUrl: httpUrl.optional(),
@@ -92,14 +106,20 @@ export const expireSchema = z.object({ boxIds: z.array(z.string().min(1)).min(1)
 
 export const rateSchema = z.object({ rate: z.coerce.number().finite().min(0.01, "Enter a rate greater than 0").max(10_000_000) });
 
+const trackingFields = {
+  trackingNumber: z.string().trim().min(3, "Tracking number is too short").max(120),
+  carrier: optionalText(60),
+};
+
+export const trackingEditSchema = z.object({ boxId: z.string().min(1), ...trackingFields });
+
 export const trackingSchema = z.object({
   complete: z.boolean().default(false), // finish even though there are fewer boxes than units
   boxes: z
     .array(
       z.object({
         id: z.string().min(1),
-        trackingNumber: z.string().trim().min(3, "Tracking number is too short").max(120),
-        carrier: optionalText(60),
+        ...trackingFields,
       })
     )
     .max(MAX_QUANTITY),
@@ -119,6 +139,11 @@ export const changePasswordSchema = z.object({
   newPassword: password,
 });
 
+const quantityRates = z
+  .array(z.object({ minQuantity: z.coerce.number().int().min(2, "Quantity rates start from 2").max(MAX_QUANTITY), rate: z.coerce.number().finite().min(0.01, "Enter a rate greater than 0").max(1_000_000).multipleOf(0.01) }))
+  .max(10)
+  .refine((v) => new Set(v.map((r) => r.minQuantity)).size === v.length, "Use each quantity only once");
+
 export const createUserSchema = z
   .object({
     email: z.string().trim().email().max(200),
@@ -126,6 +151,7 @@ export const createUserSchema = z
     password,
     role: z.enum(["CLIENT", "TEAM", "ADMIN"]),
     ratePerOrder: money.optional().nullable(),
+    quantityRates: quantityRates.optional(),
     showPurchasePrice: z.boolean().optional(),
   })
   .refine((v) => v.role !== "CLIENT" || (v.ratePerOrder != null && v.ratePerOrder > 0), {
@@ -139,6 +165,7 @@ export const updateUserSchema = z.object({
   password: password.optional().or(z.literal("")),
   active: z.boolean().optional(),
   ratePerOrder: z.coerce.number().finite().positive().max(1_000_000).optional(),
+  quantityRates: quantityRates.optional(),
   showPurchasePrice: z.boolean().optional(),
 });
 

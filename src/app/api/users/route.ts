@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/session";
 import { createUserSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { toNumber } from "@/lib/orders";
+import { readQuantityRates } from "@/lib/rates";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ const select = {
   role: true,
   active: true,
   ratePerOrder: true,
+  quantityRates: true,
   creditBalance: true,
   showPurchasePrice: true,
   createdAt: true,
@@ -27,6 +29,7 @@ export const GET = handle(async () => {
     users.map((u) => ({
       ...u,
       ratePerOrder: u.ratePerOrder === null ? null : toNumber(u.ratePerOrder),
+      quantityRates: readQuantityRates(u.quantityRates),
       creditBalance: toNumber(u.creditBalance),
     }))
   );
@@ -46,6 +49,7 @@ export const POST = handle(async (req: Request) => {
       role: input.role,
       passwordHash: await bcrypt.hash(input.password, 12),
       ratePerOrder: input.role === "CLIENT" ? input.ratePerOrder : null,
+      quantityRates: input.role === "CLIENT" ? input.quantityRates ?? [] : [],
       showPurchasePrice: input.role === "CLIENT" ? (input.showPurchasePrice ?? false) : false,
     },
     select,

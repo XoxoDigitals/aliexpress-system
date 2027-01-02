@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, fmtDate, fmtMoney, PAYMENT_LABELS } from "@/lib/utils";
+import { fmtDay } from "@/lib/dates";
+import { api, fmtMoney, fmtUsd, PAYMENT_LABELS } from "@/lib/utils";
 import { Badge, Button, Card, EmptyState, ErrorNote, Input, Select } from "./ui";
 import { useApp } from "./AppContext";
 import { TrackingLinks } from "./TrackingLinks";
@@ -27,6 +28,7 @@ export interface OrderRow {
   quantity: number;
   accountName: string | null;
   boxes: OrderBox[];
+  orderDate: string; // "2026-12-30"
   createdAt: string;
   rate?: number;
   purchasePrice?: number | null;
@@ -130,8 +132,8 @@ export function OrdersClient({ archived }: { archived: boolean }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{archived ? "Archive" : "Orders"}</h1>
-          <p className="text-sm text-slate-500">{total} order{total === 1 ? "" : "s"}</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{archived ? "Archive" : "Orders"}</h1>
+          <p className="text-sm text-slate-600">{total} order{total === 1 ? "" : "s"}</p>
         </div>
         {!archived && role !== "TEAM" && <Button onClick={() => setCreating(true)}>+ New order</Button>}
       </div>
@@ -152,7 +154,7 @@ export function OrdersClient({ archived }: { archived: boolean }) {
                 className={
                   active
                     ? "whitespace-nowrap rounded-full bg-brand-600 px-3.5 py-1.5 text-sm font-medium text-white"
-                    : "whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                    : "whitespace-nowrap rounded-full border border-slate-900/10 bg-white/80 px-3.5 py-1.5 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900"
                 }
               >
                 {v.label}
@@ -214,7 +216,7 @@ export function OrdersClient({ archived }: { archived: boolean }) {
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
-            <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-900/5 text-xs text-slate-600 [&_th]:font-medium">
               <tr>
                 {isAdmin && (
                   <th className="px-4 py-3">
@@ -232,12 +234,12 @@ export function OrdersClient({ archived }: { archived: boolean }) {
                 {isAdmin && <th className="px-4 py-3">Team</th>}
                 {showBilling && <th className="px-4 py-3">Payment</th>}
                 {showBilling && <th className="px-4 py-3 text-right">Rate</th>}
-                {showPrice && <th className="px-4 py-3 text-right">Price</th>}
+                {showPrice && <th className="px-4 py-3 text-right">Price (USD)</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-900/5">
               {rows.map((o) => (
-                <tr key={o.id} className="hover:bg-slate-50">
+                <tr key={o.id} className="hover:bg-slate-900/[0.03]">
                   {isAdmin && (
                     <td className="px-4 py-3">
                       {(o.status === "NEW" || o.status === "PROCESSING") && (
@@ -247,7 +249,7 @@ export function OrdersClient({ archived }: { archived: boolean }) {
                   )}
                   <td className="px-4 py-3">
                     <Link href={`/orders/${o.id}`} className="font-semibold text-brand-700 hover:underline">{o.orderNumber}</Link>
-                    <p className="text-xs text-slate-500">{o.clientReference ? `${o.clientReference} · ` : ""}{fmtDate(o.createdAt)}</p>
+                    <p className="text-xs text-slate-600">{o.clientReference ? `${o.clientReference} · ` : ""}{fmtDay(o.orderDate)}</p>
                   </td>
                   {role !== "CLIENT" && <td className="px-4 py-3">{o.client?.name}</td>}
                   <td className="px-4 py-3">{o.customerName}</td>
@@ -263,10 +265,10 @@ export function OrdersClient({ archived }: { archived: boolean }) {
                   <td className="px-4 py-3">
                     <TrackingLinks boxes={o.boxes} />
                   </td>
-                  {isAdmin && <td className="px-4 py-3">{o.assignedTo?.name || <span className="text-slate-400">Unassigned</span>}</td>}
+                  {isAdmin && <td className="px-4 py-3">{o.assignedTo?.name || <span className="text-slate-500">Unassigned</span>}</td>}
                   {showBilling && <td className="px-4 py-3"><Badge status={o.paymentStatus}>{PAYMENT_LABELS[o.paymentStatus ?? ""]}</Badge></td>}
                   {showBilling && <td className="px-4 py-3 text-right tabular-nums">{fmtMoney(o.rate)}</td>}
-                  {showPrice && <td className="px-4 py-3 text-right tabular-nums">{fmtMoney(o.purchasePrice)}</td>}
+                  {showPrice && <td className="px-4 py-3 text-right tabular-nums">{fmtUsd(o.purchasePrice)}</td>}
                 </tr>
               ))}
             </tbody>
